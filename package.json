@@ -30,7 +30,8 @@
         "types": "./dist/index.d.ts",
         "default": "./dist/index.js"
       }
-    }
+    },
+    "./worker.js": "./dist/worker.js"
   },
   "sideEffects": false,
   "devEngines": {

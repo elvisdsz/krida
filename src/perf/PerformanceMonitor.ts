@@ -1,3 +1,5 @@
+import type { MetricName, MetricsRecorder } from "./metrics";
+
 export interface MetricStats {
   count: number;
   min: number;
@@ -60,7 +62,13 @@ export interface PerformanceSnapshot {
    * consumers don't have to sum components.
    */
   engineInitMs: number | null;
+  /** Rate of frames accepted for processing. See `frameTime`. */
   actualFPS: number;
+  /**
+   * Interval between frames accepted for processing, meaning the video advanced and `targetFPS`
+   * allowed it. In worker mode this includes frames skipped while the worker was busy. See
+   * `skippedFrames` and `latency.count` for frames processed.
+   */
   frameTime: MetricStats;
   handInference: MetricStats | null;
   poseInference: MetricStats | null;
@@ -68,6 +76,12 @@ export interface PerformanceSnapshot {
   poseFilter: MetricStats | null;
   handPostProcessing: MetricStats | null;
   posePostProcessing: MetricStats | null;
+  /** Time to capture a frame as a `VideoFrame` in worker mode. */
+  capture: MetricStats | null;
+  /** Time from capturing a frame to its result arriving on the main thread, in worker mode. */
+  latency: MetricStats | null;
+  /** Frames not sent for inference because the worker was still busy. */
+  skippedFrames: number;
 }
 
 export interface PerformanceMonitorOptions {
@@ -143,18 +157,13 @@ class MetricSeries {
   }
 }
 
-export class PerformanceMonitor {
+export class PerformanceMonitor implements MetricsRecorder {
   readonly label: string;
   readonly windowSize: number;
   private readonly _webGL2Available: boolean = !!window.WebGL2RenderingContext;
 
-  private readonly _frameTime: MetricSeries;
-  private readonly _handInference: MetricSeries;
-  private readonly _poseInference: MetricSeries;
-  private readonly _handFilter: MetricSeries;
-  private readonly _poseFilter: MetricSeries;
-  private readonly _handPostProcessing: MetricSeries;
-  private readonly _posePostProcessing: MetricSeries;
+  private readonly _series = new Map<MetricName, MetricSeries>();
+  private _skippedFrames: number = 0;
 
   private _requestedDelegate: "CPU" | "GPU" | "unknown" = "unknown";
   private _cameraAcquire: CameraAcquireMetric | null = null;
@@ -172,46 +181,25 @@ export class PerformanceMonitor {
       );
     }
     this.windowSize = windowSize;
-
-    this._frameTime = new MetricSeries(this.windowSize);
-    this._handInference = new MetricSeries(this.windowSize);
-    this._poseInference = new MetricSeries(this.windowSize);
-    this._handFilter = new MetricSeries(this.windowSize);
-    this._poseFilter = new MetricSeries(this.windowSize);
-    this._handPostProcessing = new MetricSeries(this.windowSize);
-    this._posePostProcessing = new MetricSeries(this.windowSize);
   }
 
   setRequestedDelegate(delegate: "CPU" | "GPU"): void {
     this._requestedDelegate = delegate;
   }
 
-  recordFrameTime(ms: number): void {
-    this._frameTime.record(ms);
+  /** Record one sample of a per-frame timing series. */
+  record(name: MetricName, ms: number): void {
+    let series = this._series.get(name);
+    if (series === undefined) {
+      series = new MetricSeries(this.windowSize);
+      this._series.set(name, series);
+    }
+    series.record(ms);
   }
 
-  recordHandInference(ms: number): void {
-    this._handInference.record(ms);
-  }
-
-  recordPoseInference(ms: number): void {
-    this._poseInference.record(ms);
-  }
-
-  recordHandFilter(ms: number): void {
-    this._handFilter.record(ms);
-  }
-
-  recordPoseFilter(ms: number): void {
-    this._poseFilter.record(ms);
-  }
-
-  recordHandPostProcessing(ms: number): void {
-    this._handPostProcessing.record(ms);
-  }
-
-  recordPosePostProcessing(ms: number): void {
-    this._posePostProcessing.record(ms);
+  /** Count a frame that was not sent for inference because the worker was busy. */
+  recordSkippedFrame(): void {
+    this._skippedFrames += 1;
   }
 
   recordCameraAcquire(ms: number, includedPermissionPrompt: boolean): void {
@@ -236,7 +224,7 @@ export class PerformanceMonitor {
 
   /** Compute and return an aggregated snapshot of all metrics collected so far. */
   snapshot(): PerformanceSnapshot {
-    const frameTimeStats = this._frameTime.stats();
+    const frameTimeStats = this.stats("frameTime") ?? computeStats([]);
     const actualFPS = frameTimeStats.mean > 0 ? 1000 / frameTimeStats.mean : 0;
 
     return {
@@ -252,31 +240,32 @@ export class PerformanceMonitor {
       engineInitMs: this._engineInitMs,
       actualFPS,
       frameTime: frameTimeStats,
-      handInference: this._handInference.count > 0 ? this._handInference.stats() : null,
-      poseInference: this._poseInference.count > 0 ? this._poseInference.stats() : null,
-      handFilter: this._handFilter.count > 0 ? this._handFilter.stats() : null,
-      poseFilter: this._poseFilter.count > 0 ? this._poseFilter.stats() : null,
-      handPostProcessing:
-        this._handPostProcessing.count > 0 ? this._handPostProcessing.stats() : null,
-      posePostProcessing:
-        this._posePostProcessing.count > 0 ? this._posePostProcessing.stats() : null,
+      handInference: this.stats("hand.inference"),
+      poseInference: this.stats("pose.inference"),
+      handFilter: this.stats("hand.filter"),
+      poseFilter: this.stats("pose.filter"),
+      handPostProcessing: this.stats("hand.postProcessing"),
+      posePostProcessing: this.stats("pose.postProcessing"),
+      capture: this.stats("capture"),
+      latency: this.stats("latency"),
+      skippedFrames: this._skippedFrames,
     };
   }
 
   /** Reset all collected metrics. */
   reset(): void {
     this._requestedDelegate = "unknown";
-    this._frameTime.reset();
-    this._handInference.reset();
-    this._poseInference.reset();
-    this._handFilter.reset();
-    this._poseFilter.reset();
-    this._handPostProcessing.reset();
-    this._posePostProcessing.reset();
+    this._series.clear();
+    this._skippedFrames = 0;
     this._cameraAcquire = null;
     this._wasmFilesetInitMs = null;
     this._handModelInit = null;
     this._poseModelInit = null;
     this._engineInitMs = null;
+  }
+
+  private stats(name: MetricName): MetricStats | null {
+    const series = this._series.get(name);
+    return series !== undefined && series.count > 0 ? series.stats() : null;
   }
 }

@@ -1,4 +1,4 @@
-import type { FrameResult } from "../engine/VisionEngine";
+import type { FrameResult } from "../engine/results";
 
 /**
  * Contract for an interactive scene.

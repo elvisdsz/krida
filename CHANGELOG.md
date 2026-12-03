@@ -12,17 +12,27 @@
 - `Scene.updateTracker()` is renamed `Scene.onFrame()`.
 - `TrackerResult`, the per-frame `{ hand?, pose? }` container passed to `Scene.onFrame()`, is renamed `FrameResult`. `TrackerResult` is now the base interface shared by `HandTrackerResult` and `PoseTrackerResult`.
 - `VisionEngine.getTrackerResult()` is renamed `VisionEngine.getFrameResult()`.
+- `VisionEngine.getFrameResult()` no longer takes a `performanceMonitor` argument. The engine records into the monitor passed to `VisionEngine.create()`.
+- `PerformanceMonitor`'s per-frame methods (`recordFrameTime()`, `recordHandInference()`, `recordPoseFilter()` and the rest) are replaced by `record(name, ms)` with a `MetricName` such as `"hand.inference"`. The snapshot shape is unchanged apart from the new fields below.
 
 ### Added
 
 - `frameMode` option on `Session.start()`: `"looped"` (default) or `"manual"`, where the host schedules updates.
-- `Session.update(timestampMs?)` and `FrameProcessor.update(timestampMs?)` process at most one new video frame and return the `FrameResult`, or `null` if the video has not advanced or the frame arrives faster than `targetFPS`. `Session.update()` also returns `null` if the session is not active.
+- `Session.update(timestampMs?)` and `FrameProcessor.update(timestampMs?)` submit at most one new video frame and return a new `FrameResult`, or `null` if there is no new result. `Session.update()` also returns `null` if the session is not active.
+- `inferenceThread` option on `VisionEngineOptions`: `"main"` (default) or `"worker"`, which loads the models and runs inference in a web worker (`dist/worker.js`, also exported as `krida/worker.js`).
+- `workerUrl` option on `VisionEngineOptions`, to point at `worker.js` when the default location doesn't work.
+- `VisionEngine.getFrameResultAsync()`, `FrameProcessor.updateAsync()` and `Session.updateAsync()` resolve with the result for exactly the current video frame.
+- `VisionEngine.latestResult`, the latest completed result.
+- Optional `signal` argument on `VisionEngine.create()` to abort initialization. `Session` passes its own, so destroying a starting session also stops a worker that is still loading.
+- `PerformanceSnapshot` fields for worker mode: `capture`, `latency` and `skippedFrames`.
+- `MetricName`, `MetricsRecorder` and `TaskName` type exports.
 - `scenes` is now optional on `Session.start()`.
 - `SessionFrameMode` type export.
 
 ### Fixed
 
 - `Session.destroy()` removes the debug overlay canvas it created, and `start()` no longer mutates the caller's `frameProcessorOptions`.
+- Models load the same way whether or not a `PerformanceMonitor` is passed. Previously, monitoring switched model loading to a different path, so it measured something other than what runs in production.
 
 ## 0.2.0 - 2026-08-31
 

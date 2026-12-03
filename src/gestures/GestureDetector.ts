@@ -1,4 +1,4 @@
-import type { TrackerResult } from "../engine/VisionEngine";
+import type { TrackerResult } from "../engine/results";
 
 export interface GestureState {
   /** Confidence score between 0 and 1 indicating the likelihood that the gesture is currently being performed. */
