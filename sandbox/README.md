@@ -27,5 +27,10 @@ Then open [http://localhost:3000/sandbox/](http://localhost:3000/sandbox/) in th
 Append `?run=<label>` to tag a run — the label appears in the HUD and in the
 exported snapshot, which is handy when comparing several runs.
 
+Append `?inferenceThread=worker` to load the models and run inference in a web worker
+(`dist/worker.js`) instead of on the main thread. The HUD shows which mode is active, and in
+worker mode also shows skipped frames and mean latency, since FPS reads about the same in both modes.
+Combine both parameters to compare, e.g. `?run=worker-gpu&inferenceThread=worker`.
+
 > The sandbox loads the MediaPipe WASM runtime and hand-landmarker model from CDN
 > on first load, so an internet connection is required.
