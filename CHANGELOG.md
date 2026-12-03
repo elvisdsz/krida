@@ -14,6 +14,7 @@
 - `VisionEngine.getTrackerResult()` is renamed `VisionEngine.getFrameResult()`.
 - `VisionEngine.getFrameResult()` no longer takes a `performanceMonitor` argument. The engine records into the monitor passed to `VisionEngine.create()`.
 - `PerformanceMonitor`'s per-frame methods (`recordFrameTime()`, `recordHandInference()`, `recordPoseFilter()` and the rest) are replaced by `record(name, ms)` with a `MetricName` such as `"hand.inference"`. The snapshot shape is unchanged apart from the new fields below.
+- The `@mediapipe/tasks-vision` peer dependency is now exactly `0.10.35`, the version bundled into `worker.js`. Krida stays on 0.10.x because MediaPipe 1.0.0 to 1.2.3 send usage data to Google.
 
 ### Added
 
