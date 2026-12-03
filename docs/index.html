@@ -21,7 +21,8 @@
       }
       h1,
       h2,
-      h3 {
+      h3,
+      h4 {
         font-weight: 600;
         margin-top: 1.5em;
         margin-bottom: 0.5em;
@@ -178,10 +179,15 @@
     </p>
 
     <h2>Installation</h2>
-    <pre><code>npm install krida @mediapipe/tasks-vision</code></pre>
+    <pre><code>npm install krida</code></pre>
+    <p>
+      npm and pnpm install Krida's peer dependencies automatically. With Yarn, also add the peer
+      dependencies it warns about.
+    </p>
     <blockquote>
       <p>
-        <strong>Note:</strong> MediaPipe model files and WASM bundle must be served. See
+        <strong>Note:</strong> MediaPipe model files and WASM bundle must be served, with the WASM
+        bundle matching the installed MediaPipe version. See
         <a
           href="https://github.com/elvisdsz/krida/tree/main/sandbox"
           target="_blank"
@@ -255,9 +261,9 @@ await session.start({
       results to every managed scene, and manages cleanup on page hide/unload.
     </p>
     <p>
-      <strong><code>VisionEngine</code></strong> — runs tracking inference each frame, caches
-      per-frame results, smooths landmark output via built-in filtering, and applies any configured
-      gesture detectors.
+      <strong><code>VisionEngine</code></strong> — runs tracking inference each frame, on the main
+      thread or in a web worker, caches the latest result, smooths landmark output via built-in
+      filtering, and applies any configured gesture detectors.
     </p>
     <p>
       <strong><code>FrameProcessor</code></strong> — passes video frames to the engine and hands
@@ -279,8 +285,9 @@ await session.start({
       Both may be <code>undefined</code> if the respective tracker is disabled.
     </p>
     <p>
-      <code>onFrame()</code> fires at most once per camera frame; frames where the video has not
-      advanced, or arrive faster than <code>targetFPS</code>, are skipped.
+      <code>onFrame()</code> fires once per new result, at most once per camera frame. With
+      <code>inferenceThread: "worker"</code>, results are usually one frame behind (see
+      <a href="#worker-inference">Worker inference</a>).
     </p>
 
     <hr />
@@ -292,6 +299,7 @@ session.destroy(): void
 session.addScene(...scenes: Scene[]): void
 session.removeScene(scene: Scene): boolean
 session.update(timestampMs?: number): FrameResult | null
+session.updateAsync(timestampMs?: number): Promise&lt;FrameResult | null&gt;
 session.isActive: boolean</code></pre>
     <p>
       <code>SessionOptions.autoCleanupOnPageLifecycle</code> (default: <code>true</code>)
@@ -333,10 +341,11 @@ session.isActive: boolean</code></pre>
     </ul>
     <p>
       Use <code>frameMode: "manual"</code> when another render loop owns scheduling. Call
-      <code>session.update(timestampMs)</code> from that loop; it processes at most one new video
-      frame and returns <code>null</code> if the session is not active or no new video frame is
-      available. It throws if the session is active but <code>frameMode</code> is not
-      <code>"manual"</code>.
+      <code>session.update(timestampMs)</code> from that loop; it submits at most one new video
+      frame and returns the new result, or <code>null</code> if the session is not active or there
+      is no new result. <code>session.updateAsync(timestampMs)</code> instead resolves with the
+      result for exactly the current video frame; await each call before making the next. Both throw
+      if the session is active but <code>frameMode</code> is not <code>"manual"</code>.
     </p>
     <p>
       <code>timestampMs</code> must be in milliseconds and monotonic.
@@ -383,6 +392,16 @@ session.isActive: boolean</code></pre>
         <code>"GPU"</code> (default: <code>"CPU"</code>; GPU requires WebGL2)
       </li>
       <li>
+        <code>inferenceThread</code> — where models load and inference runs: <code>"main"</code> or
+        <code>"worker"</code> (default: <code>"main"</code>). See
+        <a href="#worker-inference">Worker inference</a>
+      </li>
+      <li>
+        <code>workerUrl</code> — URL of Krida's <code>worker.js</code>, for
+        <code>inferenceThread: "worker"</code> (default: <code>worker.js</code> next to the Krida
+        module)
+      </li>
+      <li>
         <code>smoothingAlpha</code> — EMA smoothing factor <code>(0, 1]</code>; lower = smoother
         (default: <code>0.35</code>)
       </li>
@@ -396,6 +415,78 @@ session.isActive: boolean</code></pre>
       </li>
     </ul>
     <p>Defaults are exported as <code>VisionEngineDefaults</code>.</p>
+    <pre><code>VisionEngine.create(options, performanceMonitor?, signal?): Promise&lt;VisionEngine&gt;
+engine.getFrameResult(video, timestampMs): FrameResult
+engine.getFrameResultAsync(video, timestampMs): Promise&lt;FrameResult&gt;
+engine.latestResult: FrameResult | null
+engine.destroy(): void</code></pre>
+    <p>
+      <code>getFrameResult()</code> submits the video's current frame and returns the latest
+      completed result. <code>getFrameResultAsync()</code> resolves with the result for exactly that
+      frame. <code>create()</code> rejects if a model or the worker fails to load, or if
+      <code>signal</code> aborts.
+    </p>
+
+    <h4 id="worker-inference">Worker inference</h4>
+    <p>
+      With <code>inferenceThread: "worker"</code>, the tracking models load in a web worker and
+      inference runs there, so neither blocks the main thread or your render loop. Smoothing and
+      gesture detectors still run on the main thread, so custom <code>GestureDetector</code>s work
+      in both modes.
+    </p>
+    <ul>
+      <li>
+        <strong>Staleness:</strong> <code>getFrameResult()</code>, <code>update()</code> and scenes
+        get the latest finished result, usually one frame behind; compare its
+        <code>startTimeMs</code> to see which frame it came from. New frames are skipped while the
+        worker is busy. Before the first result, <code>getFrameResult()</code> returns an empty
+        result with <code>startTimeMs: -1</code>.
+      </li>
+      <li>
+        <strong>Exact results:</strong> <code>getFrameResultAsync()</code>,
+        <code>FrameProcessor.updateAsync()</code> and <code>Session.updateAsync()</code> wait for
+        the worker if it's busy, and return the cached result if the current frame was already
+        processed this way. Call them from your render loop (e.g.
+        <code>requestAnimationFrame</code>), not a tight <code>while</code> loop, and await each
+        call before making the next; a second call made while one is already waiting rejects.
+      </li>
+      <li>
+        <strong>Finding <code>worker.js</code>:</strong> by default Krida loads
+        <code>worker.js</code> from next to its own module, using
+        <code>new URL("./worker.js", import.meta.url)</code>. Vite and webpack 5 recognize this
+        pattern and copy the file into your build. Set <code>workerUrl</code> when that doesn't
+        work:
+        <ul>
+          <li>
+            Krida loaded from a CDN: browsers only start workers from the page's own origin, so
+            serve <code>worker.js</code> yourself.
+          </li>
+          <li>
+            Vite dev server: dependency pre-bundling leaves <code>worker.js</code> behind. Set
+            <code>workerUrl</code> or add <code>krida</code> to <code>optimizeDeps.exclude</code>.
+          </li>
+          <li>The CommonJS build: <code>workerUrl</code> is required.</li>
+          <li>
+            Bundlers that don't handle the pattern: copy
+            <code>node_modules/krida/dist/worker.js</code> (also exported as
+            <code>krida/worker.js</code>) to your public assets.
+          </li>
+        </ul>
+      </li>
+      <li>
+        <strong>Paths:</strong> relative <code>visionTaskFilesetPath</code> and model paths are
+        resolved against the page before they are sent to the worker.
+      </li>
+      <li>
+        <strong>Errors:</strong> if the worker or a model fails to load,
+        <code>create()</code> rejects; there is no automatic fallback to the main thread. If the
+        worker fails later, the engine becomes unusable, like after <code>destroy()</code>, and
+        pending async calls reject.
+      </li>
+      <li>
+        <strong>Browser support:</strong> worker mode requires <code>VideoFrame</code> support.
+      </li>
+    </ul>
 
     <hr />
 
@@ -404,6 +495,7 @@ session.isActive: boolean</code></pre>
 processor.bind(video: HTMLVideoElement, onResult?: (result: FrameResult) =&gt; void): void
 processor.startLoop(): void
 processor.update(timestampMs?: number): FrameResult | null
+processor.updateAsync(timestampMs?: number): Promise&lt;FrameResult | null&gt;
 processor.stopLoop(): void
 processor.destroy(): void
 processor.debugCanvas: HTMLCanvasElement | null   // setter only
@@ -425,6 +517,13 @@ processor.isLooping: boolean</code></pre>
       <code>startLoop()</code> resumes the loop. <code>destroy()</code> stops the loop and releases
       the binding but leaves the <code>VisionEngine</code> intact, so a shared engine can outlive
       the processor.
+    </p>
+    <p>
+      <code>update()</code> returns <code>null</code> when there is no new result; a result that
+      arrived since the last call is delivered even when <code>targetFPS</code> throttles the call.
+      <code>updateAsync()</code> resolves with the result for exactly the current frame and ignores
+      <code>targetFPS</code>. Both deliver results to the <code>onResult</code> callback and debug
+      canvas.
     </p>
     <p>
       Prefer <code>debugView: true</code> on <code>session.start()</code> unless you want to supply
@@ -479,7 +578,12 @@ monitor.snapshot(): PerformanceSnapshot</code></pre>
       Pass a <code>PerformanceMonitor</code> instance to <code>session.start()</code>. Call
       <code>snapshot()</code> at any time to get metrics such as <code>actualFPS</code>,
       <code>frameTime</code>, <code>handInference</code>, <code>poseInference</code>, model init
-      timings, and more.
+      timings, and more. In worker mode, timings measured in the worker are passed back to the
+      main-thread monitor, and the snapshot adds <code>capture</code> (time to capture a frame),
+      <code>latency</code> (capture to result) and <code>skippedFrames</code> (frames skipped
+      because the worker was busy). <code>actualFPS</code> and <code>frameTime</code> count frames
+      accepted for processing, including ones the worker skipped, so in worker mode use
+      <code>skippedFrames</code> and <code>latency.count</code> for frames actually processed.
     </p>
 
     <hr />
