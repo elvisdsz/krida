@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 - 2026-12-04
+
+Worker-thread inference, exact-frame async APIs, and API renames. Breaking for anyone on 0.2.0.
 
 ### Breaking
 
