@@ -30,7 +30,8 @@
         "types": "./dist/index.d.ts",
         "default": "./dist/index.js"
       }
-    }
+    },
+    "./worker.js": "./dist/worker.js"
   },
   "sideEffects": false,
   "devEngines": {
@@ -56,6 +57,6 @@
     "typescript": "^5.9.3"
   },
   "peerDependencies": {
-    "@mediapipe/tasks-vision": "^0.10.32"
+    "@mediapipe/tasks-vision": "0.10.35"
   }
 }

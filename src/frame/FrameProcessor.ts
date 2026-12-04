@@ -4,12 +4,8 @@ import {
   type NormalizedLandmark,
   PoseLandmarker,
 } from "@mediapipe/tasks-vision";
-import {
-  VisionEngine,
-  type HandTrackerResult,
-  type PoseTrackerResult,
-  type FrameResult,
-} from "../engine/VisionEngine";
+import type { VisionEngine } from "../engine/VisionEngine";
+import type { FrameResult, HandTrackerResult, PoseTrackerResult } from "../engine/results";
 import type { PerformanceMonitor } from "../perf/PerformanceMonitor";
 import { fitCanvasToVideo } from "../dom/canvas";
 
@@ -55,6 +51,7 @@ export class FrameProcessor {
   private readonly _visionEngine: VisionEngine;
   private readonly _monitor: PerformanceMonitor | null;
   private _lastAcceptedFrameTime: number = 0;
+  private _deliveredResult: FrameResult | null = null;
   private _abortController: AbortController | null = null;
 
   constructor(
@@ -83,6 +80,7 @@ export class FrameProcessor {
     this._lastFrameTime = 0;
     this._lastVideoTime = -1;
     this._lastAcceptedFrameTime = 0;
+    this._deliveredResult = this._visionEngine.latestResult;
     this._abortController = new AbortController();
 
     if (this._debugCanvasCtx) {
@@ -106,7 +104,12 @@ export class FrameProcessor {
     }
 
     const makeFrame = (currentTime: number) => {
-      this.update(currentTime);
+      try {
+        this.update(currentTime);
+      } catch (error) {
+        this._frameId = null; // so isLooping and startLoop() reflect the stopped loop
+        throw error;
+      }
       this._frameId = requestAnimationFrame(makeFrame);
     };
 
@@ -114,22 +117,55 @@ export class FrameProcessor {
   }
 
   /**
-   * Process at most one new video frame and return its {@link FrameResult}, or `null` if the
-   * processor isn't bound or the video hasn't advanced. A throttled frame when `targetFPS` is set
-   * also returns `null`.
+   * Submit the current video frame to the engine, and deliver any new {@link FrameResult} to the
+   * callback and debug view.
+   *
+   * Returns the new result, or `null` if there isn't one. `targetFPS` limits how often frames are
+   * submitted, not how often finished results are delivered. In worker mode, results are usually
+   * one frame behind (compare `startTimeMs`).
    *
    * @param timestampMs  Frame time in ms. Should be monotonic, in the `performance.now()` timebase.
    * Default: `performance.now()`.
    */
   update(timestampMs = performance.now()): FrameResult | null {
-    if (this._video === null) {
+    const video = this._video;
+    if (video === null) {
       return null;
     }
-    if (this._frameInterval != null && timestampMs - this._lastFrameTime < this._frameInterval) {
+    if (this._frameInterval == null || timestampMs - this._lastFrameTime >= this._frameInterval) {
+      this._lastFrameTime = timestampMs;
+      this.recordFrameTime(video, timestampMs);
+      this._visionEngine.getFrameResult(video, timestampMs);
+    }
+
+    const result = this._visionEngine.latestResult;
+    if (result === null || result === this._deliveredResult) {
       return null;
     }
-    this._lastFrameTime = timestampMs;
-    return this.processFrame(this._video, timestampMs);
+    this.deliver(result);
+    return result;
+  }
+
+  /**
+   * Resolve with the result for exactly the current video frame, and deliver it to the callback
+   * and debug view. Ignores `targetFPS`. Await each call before starting the next.
+   *
+   * @param timestampMs  See {@link update}.
+   * @returns The frame's result, or `null` if the processor isn't bound.
+   */
+  async updateAsync(timestampMs = performance.now()): Promise<FrameResult | null> {
+    const video = this._video;
+    if (video === null) {
+      return null;
+    }
+    // Aborted when this binding ends, so a result isn't delivered to a later binding.
+    const binding = this._abortController;
+    this.recordFrameTime(video, timestampMs);
+    const result = await this._visionEngine.getFrameResultAsync(video, timestampMs);
+    if (!binding?.signal.aborted && result !== this._deliveredResult) {
+      this.deliver(result);
+    }
+    return result;
   }
 
   /**
@@ -153,6 +189,7 @@ export class FrameProcessor {
     this._lastFrameTime = 0;
     this._lastVideoTime = -1;
     this._lastAcceptedFrameTime = 0;
+    this._deliveredResult = null;
   }
 
   /** Set the debug canvas. */
@@ -181,41 +218,30 @@ export class FrameProcessor {
     this._video = null;
   }
 
-  private processFrame(video: HTMLVideoElement, currentTime: number): FrameResult | null {
-    // Skip if the video hasn't advanced to a new frame
+  /** Record the interval between frames where the video advanced. */
+  private recordFrameTime(video: HTMLVideoElement, timestampMs: number): void {
     if (this._lastVideoTime === video.currentTime) {
-      return null;
+      return;
     }
     this._lastVideoTime = video.currentTime;
 
     if (this._lastAcceptedFrameTime > 0) {
-      this._monitor?.recordFrameTime(currentTime - this._lastAcceptedFrameTime);
+      this._monitor?.record("frameTime", timestampMs - this._lastAcceptedFrameTime);
     }
-    this._lastAcceptedFrameTime = currentTime;
+    this._lastAcceptedFrameTime = timestampMs;
+  }
 
-    const frameResult: FrameResult = this._visionEngine.getFrameResult(
-      video,
-      currentTime,
-      this._monitor,
-    );
-
-    if (this._resultCallback) {
-      this._resultCallback(frameResult);
-    }
+  private deliver(result: FrameResult): void {
+    this._deliveredResult = result;
+    this._resultCallback?.(result);
 
     if (this._debugCanvasCtx) {
-      this._debugCanvasCtx.clearRect(
-        0,
-        0,
-        this._debugCanvasCtx.canvas.width,
-        this._debugCanvasCtx.canvas.height,
-      );
-      if (frameResult.hand || frameResult.pose) {
-        this.drawDebugFrame(this._debugCanvasCtx, frameResult);
+      const { canvas } = this._debugCanvasCtx;
+      this._debugCanvasCtx.clearRect(0, 0, canvas.width, canvas.height);
+      if (result.hand || result.pose) {
+        this.drawDebugFrame(this._debugCanvasCtx, result);
       }
     }
-
-    return frameResult;
   }
 
   private drawDebugFrame(ctx: CanvasRenderingContext2D, result: FrameResult): void {

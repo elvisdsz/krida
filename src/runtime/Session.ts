@@ -1,5 +1,6 @@
 import type { Scene } from "../scene/Scene";
-import { VisionEngine, type FrameResult, type VisionEngineOptions } from "../engine/VisionEngine";
+import { VisionEngine, type VisionEngineOptions } from "../engine/VisionEngine";
+import type { FrameResult } from "../engine/results";
 import { FrameProcessor, type FrameProcessorOptions } from "../frame/FrameProcessor";
 import type { PerformanceMonitor } from "../perf/PerformanceMonitor";
 import { SceneManager } from "../scene/SceneManager";
@@ -141,7 +142,7 @@ export class Session {
       monitor?.recordCameraAcquire(performance.now() - cameraStart, includedPermissionPrompt);
 
       this.throwIfAborted(signal);
-      visionEngine = await VisionEngine.create(options.visionEngineOptions, monitor);
+      visionEngine = await VisionEngine.create(options.visionEngineOptions, monitor, signal);
       this.throwIfAborted(signal);
 
       // Commit all acquired resources — only reached if this call won the race.
@@ -199,21 +200,33 @@ export class Session {
   };
 
   /**
-   * Process at most one new video frame, update managed scenes, and return the result, or `null` if
-   * the session isn't active or if the video hasn't advanced.
+   * Update managed scenes with a new result and return it, or `null` if the session isn't active
+   * or there is no new result.
    *
    * @param timestampMs  See {@link FrameProcessor.update}.
    * @throws If the session is active but `frameMode` is not `"manual"`.
    */
   update = (timestampMs = performance.now()): FrameResult | null => {
-    if (!this.isActive) {
-      return null;
-    }
-    if (this._frameMode !== "manual") {
-      throw new Error("Session.update() is only available in manual frame mode");
-    }
+    return this.manualFrameProcessor()?.update(timestampMs) ?? null;
+  };
 
-    return this._frameProcessor?.update(timestampMs) ?? null;
+  /**
+   * Update managed scenes with the result for exactly the current video frame and resolve with it,
+   * or `null` if the session isn't active. Await each call before starting the next.
+   *
+   * @param timestampMs  See {@link FrameProcessor.update}.
+   * @throws If the session is active but `frameMode` is not `"manual"`.
+   */
+  updateAsync = async (timestampMs = performance.now()): Promise<FrameResult | null> => {
+    try {
+      return (await this.manualFrameProcessor()?.updateAsync(timestampMs)) ?? null;
+    } catch (error) {
+      // Destroyed while waiting, e.g. on pagehide.
+      if (!this.isActive) {
+        return null;
+      }
+      throw error;
+    }
   };
 
   /**
@@ -221,7 +234,7 @@ export class Session {
    * Safe to call multiple times.
    */
   destroy = (): void => {
-    this._startupAbortController?.abort();
+    this._startupAbortController?.abort(new Error("Session start aborted"));
     this._startupAbortController = null;
 
     this._isStarted = false;
@@ -251,6 +264,16 @@ export class Session {
 
     this.unregisterLifecycleListeners();
   };
+
+  private manualFrameProcessor(): FrameProcessor | null {
+    if (!this.isActive) {
+      return null;
+    }
+    if (this._frameMode !== "manual") {
+      throw new Error("Session.update() and updateAsync() are only available in manual frame mode");
+    }
+    return this._frameProcessor;
+  }
 
   private waitForVideoData = async (
     video: HTMLVideoElement,

@@ -1,4 +1,4 @@
-import type { FrameResult } from "../engine/VisionEngine";
+import type { FrameResult } from "../engine/results";
 import type { Scene } from "./Scene";
 
 /**

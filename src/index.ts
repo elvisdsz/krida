@@ -1,11 +1,11 @@
 export { VisionEngine, VisionEngineDefaults } from "./engine/VisionEngine";
+export type { VisionEngineOptions } from "./engine/VisionEngine";
 export type {
-  VisionEngineOptions,
   TrackerResult,
   HandTrackerResult,
   PoseTrackerResult,
   FrameResult,
-} from "./engine/VisionEngine";
+} from "./engine/results";
 
 export { FrameProcessor } from "./frame/FrameProcessor";
 export type { FrameProcessorOptions } from "./frame/FrameProcessor";
@@ -19,6 +19,8 @@ export { EMAFilter } from "./filters/EMAFilter";
 export type { LandmarkFilter } from "./filters/LandmarkFilter";
 
 export { PerformanceMonitor } from "./perf/PerformanceMonitor";
+export type { MetricName, MetricsRecorder } from "./perf/metrics";
+export type { TaskName } from "./engine/InferenceCore";
 export type {
   PerformanceMonitorOptions,
   PerformanceSnapshot,

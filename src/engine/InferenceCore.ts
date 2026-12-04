@@ -1,0 +1,167 @@
+import {
+  FilesetResolver,
+  HandLandmarker,
+  PoseLandmarker,
+  type HandLandmarkerResult,
+  type PoseLandmarkerResult,
+} from "@mediapipe/tasks-vision";
+import { measure, type MetricsRecorder } from "../perf/metrics";
+import type { ModelInitMetric } from "../perf/PerformanceMonitor";
+
+/** A tracking task that produces landmarks. */
+export type TaskName = "hand" | "pose";
+
+/** Fully resolved, serializable options for {@link InferenceCore}. URLs must be absolute. */
+export interface InferenceCoreOptions {
+  visionTaskFilesetPath: string;
+  delegate: "CPU" | "GPU";
+  /** `null` disables the hand landmarker. */
+  hand: { modelPath: string; numHands: number } | null;
+  /** `null` disables the pose landmarker. */
+  pose: { modelPath: string } | null;
+}
+
+export interface InitMetrics {
+  wasmFilesetInitMs: number;
+  hand: ModelInitMetric | null;
+  pose: ModelInitMetric | null;
+}
+
+/** Raw landmarker output for one frame. A task's field is present only if that task is enabled. */
+export interface CoreResult {
+  /** Timestamp passed to the landmarkers, coerced to be strictly increasing. */
+  startTimeMs: number;
+  hand?: HandLandmarkerResult;
+  pose?: PoseLandmarkerResult;
+}
+
+/**
+ * Owns the MediaPipe landmarkers and runs inference on a frame.
+ * Keep it free of DOM dependencies, since the same code runs on the main thread and in the worker.
+ */
+export class InferenceCore {
+  private readonly _hand: HandLandmarker | null;
+  private readonly _pose: PoseLandmarker | null;
+  private _lastStartTimeMs: number = -1;
+
+  private constructor(hand: HandLandmarker | null, pose: PoseLandmarker | null) {
+    this._hand = hand;
+    this._pose = pose;
+  }
+
+  /**
+   * Load the WASM fileset and the enabled models.
+   * @throws If any of them fails to load. Models that did load are closed first.
+   */
+  static async create(
+    options: InferenceCoreOptions,
+  ): Promise<{ core: InferenceCore; initMetrics: InitMetrics }> {
+    const { visionTaskFilesetPath, delegate, hand, pose } = options;
+    const { value: fileset, ms: wasmFilesetInitMs } = await runTimed(() =>
+      FilesetResolver.forVisionTasks(visionTaskFilesetPath),
+    );
+
+    const [handLoad, poseLoad] = await Promise.allSettled([
+      hand &&
+        loadTask(hand.modelPath, (modelAssetBuffer) =>
+          HandLandmarker.createFromOptions(fileset, {
+            baseOptions: { modelAssetBuffer, delegate },
+            numHands: hand.numHands,
+            runningMode: "VIDEO",
+          }),
+        ),
+      pose &&
+        loadTask(pose.modelPath, (modelAssetBuffer) =>
+          PoseLandmarker.createFromOptions(fileset, {
+            baseOptions: { modelAssetBuffer, delegate },
+            runningMode: "VIDEO",
+          }),
+        ),
+    ]);
+
+    const handLoaded = fulfilledValue(handLoad);
+    const poseLoaded = fulfilledValue(poseLoad);
+    const core = new InferenceCore(handLoaded?.task ?? null, poseLoaded?.task ?? null);
+
+    for (const load of [handLoad, poseLoad]) {
+      if (load.status === "rejected") {
+        core.close();
+        throw load.reason;
+      }
+    }
+
+    return {
+      core,
+      initMetrics: {
+        wasmFilesetInitMs,
+        hand: handLoaded?.metric ?? null,
+        pose: poseLoaded?.metric ?? null,
+      },
+    };
+  }
+
+  /**
+   * Run every enabled landmarker on `image`.
+   *
+   * @param startTimeMs Frame timestamp. Values that don't increase (e.g. media time after a seek)
+   * are coerced to the previous value + 1, as MediaPipe requires strictly increasing timestamps.
+   */
+  detect(image: TexImageSource, startTimeMs: number, recorder: MetricsRecorder | null): CoreResult {
+    const ts = startTimeMs > this._lastStartTimeMs ? startTimeMs : this._lastStartTimeMs + 1;
+    this._lastStartTimeMs = ts;
+
+    const hand = this._hand;
+    const pose = this._pose;
+    return {
+      startTimeMs: ts,
+      hand: hand
+        ? measure(recorder, "hand.inference", () => hand.detectForVideo(image, ts))
+        : undefined,
+      pose: pose
+        ? measure(recorder, "pose.inference", () => pose.detectForVideo(image, ts))
+        : undefined,
+    };
+  }
+
+  close(): void {
+    closeTask("hand landmarker", this._hand);
+    closeTask("pose landmarker", this._pose);
+  }
+}
+
+async function loadTask<T>(
+  modelPath: string,
+  create: (modelAssetBuffer: Uint8Array) => Promise<T>,
+): Promise<{ task: T; metric: ModelInitMetric }> {
+  const { value: buffer, ms: downloadMs } = await runTimed(() => fetchModelBuffer(modelPath));
+  const { value: task, ms: loadMs } = await runTimed(() => create(buffer));
+  return { task, metric: { downloadMs, loadMs } };
+}
+
+function fulfilledValue<T>(result: PromiseSettledResult<T>): T | null {
+  return result.status === "fulfilled" ? result.value : null;
+}
+
+function closeTask(name: string, task: { close(): void } | null): void {
+  try {
+    task?.close();
+  } catch (error) {
+    console.warn(`VisionEngine: failed to close ${name}.`, error);
+  }
+}
+
+async function runTimed<T>(operation: () => Promise<T>): Promise<{ value: T; ms: number }> {
+  const start = performance.now();
+  const value = await operation();
+  return { value, ms: performance.now() - start };
+}
+
+async function fetchModelBuffer(url: string): Promise<Uint8Array> {
+  const res = await fetch(url);
+  if (!res.ok) {
+    throw new Error(
+      `VisionEngine: failed to fetch model from ${res.url || url}: ${res.status} ${res.statusText}`,
+    );
+  }
+  return new Uint8Array(await res.arrayBuffer());
+}

@@ -14,6 +14,8 @@ const exportBtn = document.getElementById("export-btn");
 
 const params = new URLSearchParams(location.search);
 const runLabel = params.get("run") ?? "sandbox";
+const inferenceThread = params.get("inferenceThread") === "worker" ? "worker" : "main";
+const delegate = params.get("delegate") === "CPU" ? "CPU" : "GPU";
 
 const monitor = new PerformanceMonitor({ label: runLabel, windowSize: 300 });
 let hudInterval = null;
@@ -54,7 +56,8 @@ async function main() {
       visionTaskFilesetPath: WASM_PATH,
       handLandmarkerModelPath: HAND_LANDMARKER_MODEL_PATH,
       poseLandmarkerModelPath: POSE_LANDMARKER_MODEL_PATH,
-      delegate: "GPU",
+      delegate,
+      inferenceThread,
       handGestureDetectors: [new PinchDetector()],
     },
     debugView: true,
@@ -72,7 +75,11 @@ async function main() {
     const infHand = snap.handInference?.mean.toFixed(1) ?? "—";
     const infPose = snap.poseInference?.mean.toFixed(1) ?? "—";
     const inf = `H ${infHand} / P ${infPose}`;
-    hudEl.textContent = `${runLabel} | FPS: ${fps} | inference: ${inf} ms`;
+    const worker =
+      inferenceThread === "worker"
+        ? ` | skipped: ${snap.skippedFrames} | latency: ${snap.latency?.mean.toFixed(1) ?? "—"} ms`
+        : "";
+    hudEl.textContent = `${runLabel} (${inferenceThread}, ${delegate}) | FPS: ${fps} | inference: ${inf} ms${worker}`;
   }, 1000);
 }
 

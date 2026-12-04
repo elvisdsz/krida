@@ -1,4 +1,4 @@
-import type { TrackerResult } from "../engine/VisionEngine";
+import type { TrackerResult } from "../engine/results";
 import { GestureDetector, type GestureState } from "./GestureDetector";
 import { GestureMap } from "./GestureMap";
 
