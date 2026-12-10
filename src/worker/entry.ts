@@ -1,4 +1,4 @@
-/** Worker entry, built as `dist/worker.js`. */
+/** Worker entry, built as `dist/worker.js` and started as a module worker. */
 import { InferenceCore } from "../engine/InferenceCore";
 import type { MetricName, MetricsRecorder } from "../perf/metrics";
 import {
@@ -51,7 +51,7 @@ async function init(message: Extract<MainToWorkerMessage, { type: "init" }>): Pr
         `VisionEngine: worker.js is Krida ${KRIDA_VERSION} but the main bundle is Krida ${message.version}. Serve worker.js from the same Krida version.`,
       );
     }
-    const created = await InferenceCore.create(message.options);
+    const created = await InferenceCore.create(message.options, "module");
     core = created.core;
     monitor = message.monitoring ? new MonitorProxy() : null;
     scope.postMessage({ type: "ready", initMetrics: created.initMetrics });

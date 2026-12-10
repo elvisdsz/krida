@@ -379,7 +379,8 @@ session.isActive: boolean</code></pre>
         <code>true</code>
       </li>
       <li>
-        <code>visionTaskFilesetPath</code> — path to the MediaPipe WASM bundle (default:
+        <code>visionTaskFilesetPath</code> — path to the MediaPipe WASM bundle, the
+        <code>wasm/</code> folder of <code>@mediapipe/tasks-vision</code> (default:
         <code>"/models/tasks-vision-wasm"</code>)
       </li>
       <li>
@@ -462,7 +463,8 @@ engine.destroy(): void</code></pre>
             serve <code>worker.js</code> yourself.
           </li>
           <li>
-            Vite dev server: dependency pre-bundling leaves <code>worker.js</code> behind. Set
+            Vite dev server before Vite 8: dependency pre-bundling leaves <code>worker.js</code>
+            behind. Set
             <code>workerUrl</code> or add <code>krida</code> to <code>optimizeDeps.exclude</code>.
           </li>
           <li>The CommonJS build: <code>workerUrl</code> is required.</li>
@@ -472,6 +474,14 @@ engine.destroy(): void</code></pre>
             <code>krida/worker.js</code>) to your public assets.
           </li>
         </ul>
+      </li>
+      <li>
+        <strong>WASM files:</strong> <code>worker.js</code> runs as a module worker, so it loads
+        MediaPipe's ES module WASM loader, <code>vision_wasm_module_internal.js</code> and
+        <code>vision_wasm_module_internal.wasm</code>, from <code>visionTaskFilesetPath</code>. The
+        main thread loads the classic <code>vision_wasm_internal.*</code> files instead, or
+        <code>vision_wasm_nosimd_internal.*</code> on browsers without WebAssembly SIMD. Serve the
+        whole <code>wasm/</code> folder of <code>@mediapipe/tasks-vision</code> so both modes work.
       </li>
       <li>
         <strong>Paths:</strong> relative <code>visionTaskFilesetPath</code> and model paths are
@@ -484,7 +494,8 @@ engine.destroy(): void</code></pre>
         pending async calls reject.
       </li>
       <li>
-        <strong>Browser support:</strong> worker mode requires <code>VideoFrame</code> support.
+        <strong>Browser support:</strong> worker mode requires module workers and
+        <code>VideoFrame</code> support.
       </li>
     </ul>
 

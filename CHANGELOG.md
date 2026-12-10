@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Worker mode failed to start under the Vite dev server with `Cannot use import statement outside a module`. `worker.js` was a classic script, and Vite adds `import` statements to the scripts it serves. It is now built and started as a module worker.
+
+### Changed
+
+- Worker mode loads MediaPipe's ES module WASM loader, `vision_wasm_module_internal.js` and `vision_wasm_module_internal.wasm`, from `visionTaskFilesetPath`. Both ship in the `wasm/` folder of `@mediapipe/tasks-vision`, so serving the whole folder or a CDN path needs no change. If you copied only the `vision_wasm_internal.*` files, add these two. Main-thread mode is unchanged.
+- A landmarker that fails to initialize now reports its WASM loader and model paths in the error.
+- `npm run build` now fails if `dist/worker.js` contains static imports or exports.
+
 ## 0.3.0 - 2026-12-04
 
 Worker-thread inference, exact-frame async APIs, and API renames. Breaking for anyone on 0.2.0.

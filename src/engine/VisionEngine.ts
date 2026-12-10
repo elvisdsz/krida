@@ -33,7 +33,10 @@ export const VisionEngineDefaults = {
 } as const satisfies Partial<VisionEngineOptions>;
 
 export interface VisionEngineOptions {
-  /** Path to directory containing MediaPipe vision task WASM files. Default: {@link VisionEngineDefaults.visionTaskFilesetPath} */
+  /**
+   * Path to directory containing MediaPipe vision task WASM files. Worker mode loads
+   * `vision_wasm_module_internal.js` and `.wasm` from it. Default: {@link VisionEngineDefaults.visionTaskFilesetPath}
+   */
   visionTaskFilesetPath?: string;
   /** Enable the hand landmark detector. */
   handLandmarkerEnabled?: boolean;
@@ -53,8 +56,9 @@ export interface VisionEngineOptions {
    */
   inferenceThread?: "main" | "worker";
   /**
-   * URL of the Krida `worker.js` script, used when `inferenceThread` is `"worker"`.
-   * Default: `worker.js` next to the Krida ES module. Required with the CommonJS build.
+   * URL of the Krida `worker.js` script, used when `inferenceThread` is `"worker"`. It is started
+   * as a module worker. Default: `worker.js` next to the Krida ES module. Required with the
+   * CommonJS build.
    */
   workerUrl?: string | URL;
   /** EMA smoothing factor for landmarks. (0, 1]. Lower = smoother. Default: {@link VisionEngineDefaults.smoothingAlpha} */

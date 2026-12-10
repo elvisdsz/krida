@@ -60,7 +60,7 @@ export class WorkerRunner implements InferenceRunner {
     signal?: AbortSignal,
   ): Promise<{ runner: WorkerRunner; initMetrics: InitMetrics }> {
     signal?.throwIfAborted();
-    const worker = new Worker(workerUrl);
+    const worker = new Worker(workerUrl, { type: "module" });
     let onAbort: (() => void) | undefined;
     try {
       const initMetrics = await new Promise<InitMetrics>((resolve, reject) => {
