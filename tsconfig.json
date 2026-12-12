@@ -1,6 +1,8 @@
 {
   "compilerOptions": {
     "target": "ES2020",
+    // ES2022.Error types `new Error(message, { cause })`, which every supported browser has.
+    "lib": ["ES2020", "ES2022.Error", "DOM", "DOM.Iterable", "DOM.AsyncIterable"],
     "module": "ESNext",
     "moduleResolution": "bundler",
     "isolatedModules": true,

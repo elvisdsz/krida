@@ -152,6 +152,7 @@ async function loadTask<T>(
     // MediaPipe loads the WASM loader here, so a missing WASM file surfaces as a bare browser error.
     throw new Error(
       `VisionEngine: failed to initialize the ${name} with the WASM loader ${wasmLoaderPath} and the model ${modelPath}: ${error instanceof Error ? error.message : String(error)}`,
+      { cause: error },
     );
   }
 }
