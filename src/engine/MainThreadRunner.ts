@@ -29,7 +29,7 @@ export class MainThreadRunner implements InferenceRunner {
     monitor: PerformanceMonitor | null,
     onSubmitResult: SubmitResultHandler,
   ): Promise<{ runner: MainThreadRunner; initMetrics: InitMetrics }> {
-    const { core, initMetrics } = await InferenceCore.create(options);
+    const { core, initMetrics } = await InferenceCore.create(options, "script");
     return { runner: new MainThreadRunner(core, monitor, onSubmitResult), initMetrics };
   }
 

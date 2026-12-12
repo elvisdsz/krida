@@ -140,7 +140,7 @@ Created internally by `Session`, or directly via `VisionEngine.create(options)`.
 Key options:
 
 - `handLandmarkerEnabled` / `poseLandmarkerEnabled` — at least one must be `true`
-- `visionTaskFilesetPath` — path to the MediaPipe WASM bundle (default: `"/models/tasks-vision-wasm"`)
+- `visionTaskFilesetPath` — path to the MediaPipe WASM bundle, the `wasm/` folder of `@mediapipe/tasks-vision` (default: `"/models/tasks-vision-wasm"`)
 - `handLandmarkerModelPath` / `poseLandmarkerModelPath` — `.task` model file paths (defaults: `"/models/hand_landmarker.task"`, `"/models/pose_landmarker.task"`)
 - `delegate` — inference backend: `"CPU"` or `"GPU"` (default: `"CPU"`; GPU requires WebGL2)
 - `inferenceThread` — where models load and inference runs: `"main"` or `"worker"` (default: `"main"`). See [Worker inference](#worker-inference)
@@ -169,12 +169,13 @@ With `inferenceThread: "worker"`, the tracking models load in a web worker and i
 - **Exact results:** `getFrameResultAsync()`, `FrameProcessor.updateAsync()` and `Session.updateAsync()` wait for the worker if it's busy, and return the cached result if the current frame was already processed this way. Call them from your render loop (e.g. `requestAnimationFrame`), not a tight `while` loop, and await each call before making the next; a second call made while one is already waiting rejects.
 - **Finding `worker.js`:** by default Krida loads `worker.js` from next to its own module, using `new URL("./worker.js", import.meta.url)`. Vite and webpack 5 recognize this pattern and copy the file into your build. Set `workerUrl` when that doesn't work:
   - Krida loaded from a CDN: browsers only start workers from the page's own origin, so serve `worker.js` yourself.
-  - Vite dev server: dependency pre-bundling leaves `worker.js` behind. Set `workerUrl` or add `krida` to `optimizeDeps.exclude`.
+  - Vite dev server before Vite 8: dependency pre-bundling leaves `worker.js` behind. Set `workerUrl` or add `krida` to `optimizeDeps.exclude`.
   - The CommonJS build: `workerUrl` is required.
   - Bundlers that don't handle the pattern: copy `node_modules/krida/dist/worker.js` (also exported as `krida/worker.js`) to your public assets.
+- **WASM files:** `worker.js` runs as a module worker, so it loads MediaPipe's ES module WASM loader, `vision_wasm_module_internal.js` and `vision_wasm_module_internal.wasm`, from `visionTaskFilesetPath`. The main thread loads the classic `vision_wasm_internal.*` files instead, or `vision_wasm_nosimd_internal.*` on browsers without WebAssembly SIMD. Serve the whole `wasm/` folder of `@mediapipe/tasks-vision` so both modes work.
 - **Paths:** relative `visionTaskFilesetPath` and model paths are resolved against the page before they are sent to the worker.
 - **Errors:** if the worker or a model fails to load, `create()` rejects; there is no automatic fallback to the main thread. If the worker fails later, the engine becomes unusable, like after `destroy()`, and pending async calls reject.
-- **Browser support:** worker mode requires `VideoFrame` support.
+- **Browser support:** worker mode requires module workers and `VideoFrame` support.
 
 ---
 

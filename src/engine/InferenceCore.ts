@@ -27,6 +27,13 @@ export interface InitMetrics {
   pose: ModelInitMetric | null;
 }
 
+/**
+ * How MediaPipe loads its WASM loader script. It must match the context {@link InferenceCore} runs in:
+ * - `"script"`: a classic script (`vision_wasm_internal.js`), for the main thread.
+ * - `"module"`: an ES module (`vision_wasm_module_internal.js`), for a module worker.
+ */
+export type WasmLoaderType = "script" | "module";
+
 /** Raw landmarker output for one frame. A task's field is present only if that task is enabled. */
 export interface CoreResult {
   /** Timestamp passed to the landmarkers, coerced to be strictly increasing. */
@@ -51,19 +58,21 @@ export class InferenceCore {
 
   /**
    * Load the WASM fileset and the enabled models.
+   * @param wasmLoader See {@link WasmLoaderType}.
    * @throws If any of them fails to load. Models that did load are closed first.
    */
   static async create(
     options: InferenceCoreOptions,
+    wasmLoader: WasmLoaderType,
   ): Promise<{ core: InferenceCore; initMetrics: InitMetrics }> {
     const { visionTaskFilesetPath, delegate, hand, pose } = options;
     const { value: fileset, ms: wasmFilesetInitMs } = await runTimed(() =>
-      FilesetResolver.forVisionTasks(visionTaskFilesetPath),
+      FilesetResolver.forVisionTasks(visionTaskFilesetPath, wasmLoader === "module"),
     );
 
     const [handLoad, poseLoad] = await Promise.allSettled([
       hand &&
-        loadTask(hand.modelPath, (modelAssetBuffer) =>
+        loadTask("hand landmarker", hand.modelPath, fileset.wasmLoaderPath, (modelAssetBuffer) =>
           HandLandmarker.createFromOptions(fileset, {
             baseOptions: { modelAssetBuffer, delegate },
             numHands: hand.numHands,
@@ -71,7 +80,7 @@ export class InferenceCore {
           }),
         ),
       pose &&
-        loadTask(pose.modelPath, (modelAssetBuffer) =>
+        loadTask("pose landmarker", pose.modelPath, fileset.wasmLoaderPath, (modelAssetBuffer) =>
           PoseLandmarker.createFromOptions(fileset, {
             baseOptions: { modelAssetBuffer, delegate },
             runningMode: "VIDEO",
@@ -130,12 +139,22 @@ export class InferenceCore {
 }
 
 async function loadTask<T>(
+  name: string,
   modelPath: string,
+  wasmLoaderPath: string,
   create: (modelAssetBuffer: Uint8Array) => Promise<T>,
 ): Promise<{ task: T; metric: ModelInitMetric }> {
   const { value: buffer, ms: downloadMs } = await runTimed(() => fetchModelBuffer(modelPath));
-  const { value: task, ms: loadMs } = await runTimed(() => create(buffer));
-  return { task, metric: { downloadMs, loadMs } };
+  try {
+    const { value: task, ms: loadMs } = await runTimed(() => create(buffer));
+    return { task, metric: { downloadMs, loadMs } };
+  } catch (error) {
+    // MediaPipe loads the WASM loader here, so a missing WASM file surfaces as a bare browser error.
+    throw new Error(
+      `VisionEngine: failed to initialize the ${name} with the WASM loader ${wasmLoaderPath} and the model ${modelPath}: ${error instanceof Error ? error.message : String(error)}`,
+      { cause: error },
+    );
+  }
 }
 
 function fulfilledValue<T>(result: PromiseSettledResult<T>): T | null {

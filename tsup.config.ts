@@ -19,10 +19,12 @@ export default defineConfig([
     },
   },
   {
-    // Classic worker with MediaPipe bundled in. Workers can't use the page's import map, and
-    // MediaPipe's WASM loader needs `importScripts`, which module workers lack.
+    // Module worker with MediaPipe bundled in, since workers can't use the page's import map.
+    // Not a classic worker, because dev servers such as Vite's treat every script they serve as
+    // an ES module and may add `import` statements to it. `scripts/check-worker.mjs` checks the
+    // output.
     entry: { worker: "src/worker/entry.ts" },
-    format: ["iife"],
+    format: ["esm"],
     platform: "browser",
     define,
     noExternal: ["@mediapipe/tasks-vision"],

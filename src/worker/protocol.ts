@@ -20,7 +20,7 @@ export type WorkerToMainMessage =
   | { type: "result"; id: number; result: CoreResult; metrics: MetricSample[] }
   | { type: "error"; id: number; error: Error };
 
-/** Normalize a thrown value into a structured-cloneable `Error`. */
+/** Normalize a thrown value into an `Error`. Its `cause` may not be cloneable: send it with `postError`. */
 export function toError(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error));
 }
