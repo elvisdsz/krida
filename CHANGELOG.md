@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.3.1 - 2026-12-12
+
+Hotfix for worker inference mode failing to start under the Vite dev server.
 
 ### Fixed
 
