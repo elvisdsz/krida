@@ -32,6 +32,7 @@ export class WorkerRunner implements InferenceRunner {
   private _nextId: number = 0;
   private _inFlight: PendingFrame | null = null;
   private _waiting: PendingFrame | null = null;
+  private _captureCtx: OffscreenCanvasRenderingContext2D | null = null;
 
   private constructor(
     worker: Worker,
@@ -134,8 +135,28 @@ export class WorkerRunner implements InferenceRunner {
 
   private capture(video: HTMLVideoElement, startTimeMs: number): PendingFrame {
     const capturedAt = performance.now();
-    const frame = measure(this._monitor, "capture", () => new VideoFrame(video));
+    const frame = measure(this._monitor, "capture", () => this.captureFrame(video));
     return { id: this._nextId++, frame, startTimeMs, capturedAt };
+  }
+
+  private captureFrame(video: HTMLVideoElement): VideoFrame {
+    const frame = new VideoFrame(video);
+    const { videoWidth: width, videoHeight: height } = video;
+    if (frame.displayWidth === width && frame.displayHeight === height) return frame;
+
+    // iOS WebKit reports rotated camera frames in the sensor's orientation without a rotation, so
+    // MediaPipe would scale landmarks by the wrong size. Redraw at the size the page sees.
+    const { timestamp } = frame;
+    frame.close();
+    const ctx = (this._captureCtx ??= createCaptureContext(width, height));
+    // Setting the size reallocates the canvas and resets the context even if it's unchanged, so only
+    // resize when the video's size changes, e.g. after a device rotation.
+    if (ctx.canvas.width !== width || ctx.canvas.height !== height) {
+      ctx.canvas.width = width;
+      ctx.canvas.height = height;
+    }
+    ctx.drawImage(video, 0, 0);
+    return new VideoFrame(ctx.canvas, { timestamp });
   }
 
   private send(pending: PendingFrame): void {
@@ -190,6 +211,7 @@ export class WorkerRunner implements InferenceRunner {
   private terminate(reason: Error): void {
     this._worker.onmessage = null;
     this._worker.terminate();
+    this._captureCtx = null;
     // The in-flight frame belongs to the worker and is released when it terminates.
     // The waiting one is still ours to close.
     this._waiting?.frame.close();
@@ -198,6 +220,14 @@ export class WorkerRunner implements InferenceRunner {
     this._inFlight = null;
     this._waiting = null;
   }
+}
+
+function createCaptureContext(width: number, height: number): OffscreenCanvasRenderingContext2D {
+  const ctx = new OffscreenCanvas(width, height).getContext("2d", { alpha: false });
+  if (!ctx) {
+    throw new Error("VisionEngine: failed to create a 2D canvas context for frame capture.");
+  }
+  return ctx;
 }
 
 function post(worker: Worker, message: MainToWorkerMessage, transfer: Transferable[] = []): void {
