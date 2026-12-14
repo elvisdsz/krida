@@ -70,6 +70,11 @@ export class InferenceCore {
       FilesetResolver.forVisionTasks(visionTaskFilesetPath, wasmLoader === "module"),
     );
 
+    // MediaPipe's OffscreenCanvas check fails in iOS browsers other than Safari, and its fallback
+    // needs `document`, which a worker doesn't have. Each landmarker needs its own canvas.
+    const glCanvas = (): { canvas?: OffscreenCanvas } =>
+      wasmLoader === "module" ? { canvas: new OffscreenCanvas(1, 1) } : {};
+
     const [handLoad, poseLoad] = await Promise.allSettled([
       hand &&
         loadTask("hand landmarker", hand.modelPath, fileset.wasmLoaderPath, (modelAssetBuffer) =>
@@ -77,6 +82,7 @@ export class InferenceCore {
             baseOptions: { modelAssetBuffer, delegate },
             numHands: hand.numHands,
             runningMode: "VIDEO",
+            ...glCanvas(),
           }),
         ),
       pose &&
@@ -84,6 +90,7 @@ export class InferenceCore {
           PoseLandmarker.createFromOptions(fileset, {
             baseOptions: { modelAssetBuffer, delegate },
             runningMode: "VIDEO",
+            ...glCanvas(),
           }),
         ),
     ]);

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.2 - 2026-12-14
+
+Hotfix for worker inference mode on iOS.
+
+### Fixed
+
+- Worker mode failed to start in iOS browsers other than Safari. MediaPipe's `OffscreenCanvas` check misreads their user agents and falls back to `document.createElement`, which doesn't exist in a worker. The worker now passes each landmarker its own `OffscreenCanvas`.
+- In worker mode on iOS, landmarks were stretched. WebKit reports camera frames at the sensor's sideways size with no rotation, so MediaPipe scaled landmarks by the wrong size. Frames whose size doesn't match the video are now redrawn at the video's size before they are sent to the worker.
+
 ## 0.3.1 - 2026-12-12
 
 Hotfix for worker inference mode failing to start under the Vite dev server.
