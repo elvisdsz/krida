@@ -12,6 +12,7 @@
 
 - `activateAfterMs` and `deactivateAfterMs` on `GestureOptions`: how long confidence must stay past its threshold before the gesture activates or deactivates, in milliseconds of frame time. `deactivateAfterMs` also bridges brief tracking dropouts.
 - `GestureDefaults` type export.
+- `imageWidth` and `imageHeight` on `TrackerResult`: the size in pixels of the frame the landmarks come from.
 
 ### Changed
 

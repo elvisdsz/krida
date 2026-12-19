@@ -38,6 +38,10 @@ export type WasmLoaderType = "script" | "module";
 export interface CoreResult {
   /** Timestamp passed to the landmarkers, coerced to be strictly increasing. */
   startTimeMs: number;
+  /** Width in pixels of the image the landmarkers ran on. */
+  imageWidth: number;
+  /** Height in pixels of the image the landmarkers ran on. */
+  imageHeight: number;
   hand?: HandLandmarkerResult;
   pose?: PoseLandmarkerResult;
 }
@@ -128,8 +132,11 @@ export class InferenceCore {
 
     const hand = this._hand;
     const pose = this._pose;
+    const { width: imageWidth, height: imageHeight } = imageSize(image);
     return {
       startTimeMs: ts,
+      imageWidth,
+      imageHeight,
       hand: hand
         ? measure(recorder, "hand.inference", () => hand.detectForVideo(image, ts))
         : undefined,
@@ -143,6 +150,14 @@ export class InferenceCore {
     closeTask("hand landmarker", this._hand);
     closeTask("pose landmarker", this._pose);
   }
+}
+
+/** Pixel size of an image source. Property checks, not `instanceof`: a worker has no DOM classes. */
+function imageSize(image: TexImageSource): { width: number; height: number } {
+  if ("displayWidth" in image) return { width: image.displayWidth, height: image.displayHeight }; // VideoFrame
+  if ("videoWidth" in image) return { width: image.videoWidth, height: image.videoHeight }; // <video>
+  if ("naturalWidth" in image) return { width: image.naturalWidth, height: image.naturalHeight }; // <img>
+  return { width: image.width, height: image.height };
 }
 
 async function loadTask<T>(
