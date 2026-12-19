@@ -16,20 +16,36 @@ export interface GestureState {
   /** startTimeMs when last activated; -1 if inactive. */
   readonly activeSince: number;
 
-  /** Optional position associated with the gesture, or null if not applicable. */
+  /**
+   * Optional position associated with the gesture, or null if not applicable. While active, the
+   * last position is kept on frames where none is detected.
+   */
   readonly position: { x: number; y: number; z: number } | null;
 }
 
+/** Options for a gesture detector. Options left unset take the detector's defaults. */
 export interface GestureOptions {
-  /** Override the gesture name/ID. Default varies per detector. */
+  /** Key for this gesture in the result's `gestures` map. Default: the detector's built-in name. */
   name?: string;
-  /** Confidence threshold to enter active state. Default varies per detector. */
+  /** Confidence threshold (0 to 1) to enter active state. */
   activateAt?: number;
-  /** Confidence threshold to leave active state. Must not exceed activateAt. Default varies per detector. */
+  /** Confidence threshold (0 to 1) to leave active state. Must not exceed activateAt. */
   deactivateAt?: number;
-  /** Consecutive frames of high confidence required before activating. Default varies per detector. */
-  holdFrames?: number;
+  /**
+   * Milliseconds (of `startTimeMs`) that confidence must stay at or above `activateAt` before
+   * activating. `0` activates at once.
+   */
+  activateAfterMs?: number;
+  /**
+   * Milliseconds that confidence must stay below `deactivateAt` before deactivating; also bridges
+   * brief tracking dropouts. `0` deactivates at once.
+   */
+  deactivateAfterMs?: number;
 }
+
+/** Defaults a detector passes to {@link GestureDetector}. The waits default to `0`. */
+export type GestureDefaults = Required<Pick<GestureOptions, "activateAt" | "deactivateAt">> &
+  Pick<GestureOptions, "activateAfterMs" | "deactivateAfterMs">;
 
 /** Raw output of a detector's gesture-specific computation, before the state machine is applied. */
 export interface GestureReading {
@@ -41,27 +57,27 @@ export abstract class GestureDetector<TResult extends TrackerResult> {
   readonly name: string;
   private readonly _activateAt: number;
   private readonly _deactivateAt: number;
-  private readonly _holdFrames: number;
+  private readonly _activateAfterMs: number;
+  private readonly _deactivateAfterMs: number;
 
   private _isActive = false;
   private _activeSince = -1;
-  private _holdCount = 0;
+  /** startTimeMs of the first frame of the current run that could flip the state; -1 if none. */
+  private _pendingSince = -1;
+  private _lastPosition: GestureReading["position"] = null;
 
-  constructor(
-    defaultName: string,
-    defaults: Required<Omit<GestureOptions, "name">>,
-    options: GestureOptions = {},
-  ) {
+  constructor(defaultName: string, defaults: GestureDefaults, options: GestureOptions = {}) {
     this.name = options.name ?? defaultName;
     this._activateAt = options.activateAt ?? defaults.activateAt;
     this._deactivateAt = options.deactivateAt ?? defaults.deactivateAt;
-    this._holdFrames = options.holdFrames ?? defaults.holdFrames;
-
-    if (this._deactivateAt > this._activateAt) {
-      throw new Error(
-        `Gesture '${this.name}': deactivateAt (${this._deactivateAt}) must be less than or equal to activateAt (${this._activateAt})`,
-      );
-    }
+    this._activateAfterMs = options.activateAfterMs ?? defaults.activateAfterMs ?? 0;
+    this._deactivateAfterMs = options.deactivateAfterMs ?? defaults.deactivateAfterMs ?? 0;
+    checkOptions(this.name, {
+      activateAt: this._activateAt,
+      deactivateAt: this._deactivateAt,
+      activateAfterMs: this._activateAfterMs,
+      deactivateAfterMs: this._deactivateAfterMs,
+    });
   }
 
   /** Compute the raw confidence and spatial anchor for this gesture. Implemented by each concrete detector. */
@@ -69,28 +85,33 @@ export abstract class GestureDetector<TResult extends TrackerResult> {
 
   update(trackerResult: TResult): GestureState {
     const wasActive = this._isActive;
-    const { confidence, position } = this.detect(trackerResult);
+    const now = trackerResult.startTimeMs;
+    const { confidence, position: detectedPosition } = this.detect(trackerResult);
 
-    if (this._isActive) {
-      if (confidence < this._deactivateAt) {
-        this._isActive = false;
-        this._holdCount = 0;
-      }
+    // Flip once confidence has stayed past the other state's threshold for its wait.
+    const wantsFlip = this._isActive
+      ? confidence < this._deactivateAt
+      : confidence >= this._activateAt;
+    if (!wantsFlip) {
+      this._pendingSince = -1;
     } else {
-      if (confidence >= this._activateAt) {
-        if (++this._holdCount >= this._holdFrames) {
-          this._isActive = true;
-        }
-      } else {
-        this._holdCount = 0;
+      if (this._pendingSince < 0) this._pendingSince = now;
+      const waitMs = this._isActive ? this._deactivateAfterMs : this._activateAfterMs;
+      if (now - this._pendingSince >= waitMs) {
+        this._isActive = !this._isActive;
+        this._pendingSince = -1;
       }
     }
 
     const justActivated = !wasActive && this._isActive;
     const justDeactivated = wasActive && !this._isActive;
 
-    if (justActivated) this._activeSince = trackerResult.startTimeMs;
+    if (justActivated) this._activeSince = now;
     else if (justDeactivated) this._activeSince = -1;
+
+    // While active, keep the last position on frames where nothing is detected.
+    const position = detectedPosition ?? (this._isActive ? this._lastPosition : null);
+    this._lastPosition = position;
 
     return {
       confidence,
@@ -105,6 +126,35 @@ export abstract class GestureDetector<TResult extends TrackerResult> {
   reset(): void {
     this._isActive = false;
     this._activeSince = -1;
-    this._holdCount = 0;
+    this._pendingSince = -1;
+    this._lastPosition = null;
+  }
+}
+
+/** Throws if a detector's resolved options are invalid. */
+function checkOptions(name: string, options: Required<Omit<GestureOptions, "name">>): void {
+  for (const [option, value] of [
+    ["activateAt", options.activateAt],
+    ["deactivateAt", options.deactivateAt],
+  ] as const) {
+    // Written so NaN fails too.
+    if (!(value >= 0 && value <= 1)) {
+      throw new RangeError(`Gesture '${name}': ${option} (${value}) must be between 0 and 1`);
+    }
+  }
+  if (options.deactivateAt > options.activateAt) {
+    throw new RangeError(
+      `Gesture '${name}': deactivateAt (${options.deactivateAt}) must be less than or equal to activateAt (${options.activateAt})`,
+    );
+  }
+  for (const [option, value] of [
+    ["activateAfterMs", options.activateAfterMs],
+    ["deactivateAfterMs", options.deactivateAfterMs],
+  ] as const) {
+    if (!Number.isFinite(value) || value < 0) {
+      throw new RangeError(
+        `Gesture '${name}': ${option} (${value}) must be a finite number of milliseconds, 0 or more`,
+      );
+    }
   }
 }

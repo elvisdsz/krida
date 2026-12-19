@@ -575,9 +575,14 @@ onFrame(result) {
     </p>
     <p>
       Every detector accepts <code>GestureOptions</code> to tune its activation state machine:
-      <code>name</code>, <code>activateAt</code>, <code>deactivateAt</code> (must not exceed
-      <code>activateAt</code>), and <code>holdFrames</code>. Subclass
-      <code>GestureDetector</code> to add your own.
+      <code>name</code>, <code>activateAt</code> and <code>deactivateAt</code> (confidence
+      thresholds from 0 to 1; <code>deactivateAt</code> must not exceed <code>activateAt</code>),
+      <code>activateAfterMs</code> (how long confidence must stay at or above
+      <code>activateAt</code> before activating), and <code>deactivateAfterMs</code> (how long it
+      must stay below <code>deactivateAt</code> before deactivating, which also bridges brief
+      tracking dropouts). Both waits are in milliseconds of frame time, so they take about the same
+      time at any frame rate, rounded up to the next frame. Subclass <code>GestureDetector</code> to
+      add your own.
     </p>
 
     <hr />

@@ -235,7 +235,7 @@ onFrame(result) {
 
 Each `GestureState` carries `confidence`, `isActive`, `justActivated`, `justDeactivated`, `activeSince`, and `position`.
 
-Every detector accepts `GestureOptions` to tune its activation state machine: `name`, `activateAt`, `deactivateAt` (must not exceed `activateAt`), and `holdFrames`. Subclass `GestureDetector` to add your own.
+Every detector accepts `GestureOptions` to tune its activation state machine: `name`, `activateAt` and `deactivateAt` (confidence thresholds from 0 to 1; `deactivateAt` must not exceed `activateAt`), `activateAfterMs` (how long confidence must stay at or above `activateAt` before activating), and `deactivateAfterMs` (how long it must stay below `deactivateAt` before deactivating, which also bridges brief tracking dropouts). Both waits are in milliseconds of frame time, so they take about the same time at any frame rate, rounded up to the next frame. Subclass `GestureDetector` to add your own.
 
 ---
 

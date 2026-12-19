@@ -1,5 +1,10 @@
 import type { HandTrackerResult } from "../engine/results";
-import { GestureDetector, type GestureOptions, type GestureReading } from "./GestureDetector";
+import {
+  GestureDetector,
+  type GestureDefaults,
+  type GestureOptions,
+  type GestureReading,
+} from "./GestureDetector";
 import { distance3D, centroid3D } from "../math/vector3D";
 import { clamp } from "../math/utils";
 
@@ -10,8 +15,8 @@ export class PinchDetector extends GestureDetector<HandTrackerResult> {
   private static readonly DEFAULTS = {
     activateAt: 0.8,
     deactivateAt: 0.65,
-    holdFrames: 2,
-  } as const satisfies Required<Omit<GestureOptions, "name">>;
+    activateAfterMs: 30,
+  } as const satisfies GestureDefaults;
 
   constructor(options: GestureOptions = {}) {
     super("pinch", PinchDetector.DEFAULTS, options);

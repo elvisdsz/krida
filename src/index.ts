@@ -30,7 +30,12 @@ export type {
 } from "./perf/PerformanceMonitor";
 
 export { GestureDetector } from "./gestures/GestureDetector";
-export type { GestureState, GestureOptions, GestureReading } from "./gestures/GestureDetector";
+export type {
+  GestureState,
+  GestureOptions,
+  GestureDefaults,
+  GestureReading,
+} from "./gestures/GestureDetector";
 export { GestureMap } from "./gestures/GestureMap";
 export { PinchDetector } from "./gestures/PinchDetector";
 
