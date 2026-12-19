@@ -18,6 +18,10 @@
 
 - While a gesture is active, `position` keeps the last position on frames where none is detected.
 
+### Fixed
+
+- `PinchDetector` is more reliable and no longer depends on distance from the camera. Custom `activateAt`/`deactivateAt` values for it may need retuning.
+
 ## 0.3.2 - 2026-12-14
 
 Hotfix for worker inference mode on iOS.
