@@ -3,6 +3,10 @@ import type { GestureMap } from "../gestures/GestureMap";
 
 export interface TrackerResult {
   startTimeMs: number;
+  /** Frame width in pixels. Landmark x is a fraction of it. `0` before the first result. */
+  imageWidth: number;
+  /** Frame height in pixels. Landmark y is a fraction of it. `0` before the first result. */
+  imageHeight: number;
   gestures?: GestureMap;
 }
 

@@ -91,10 +91,25 @@ export class VisionEngine {
     this._pose = new ResultPipeline("pose", alpha, options.poseGestureDetectors);
     this._emptyResult = {
       hand: options.handLandmarkerEnabled
-        ? { landmarks: [], worldLandmarks: [], handedness: [], handednesses: [], startTimeMs: -1 }
+        ? {
+            landmarks: [],
+            worldLandmarks: [],
+            handedness: [],
+            handednesses: [],
+            startTimeMs: -1,
+            imageWidth: 0,
+            imageHeight: 0,
+          }
         : undefined,
       pose: options.poseLandmarkerEnabled
-        ? { landmarks: [], worldLandmarks: [], startTimeMs: -1, close() {} }
+        ? {
+            landmarks: [],
+            worldLandmarks: [],
+            startTimeMs: -1,
+            imageWidth: 0,
+            imageHeight: 0,
+            close() {},
+          }
         : undefined,
     };
   }
@@ -246,11 +261,12 @@ export class VisionEngine {
   };
 
   private processCoreResult = (raw: CoreResult): FrameResult => {
-    const { startTimeMs } = raw;
     this._latestVideoTime = null;
+    const { startTimeMs, imageWidth, imageHeight } = raw;
+    const frameInfo: FrameInfo = { startTimeMs, imageWidth, imageHeight };
     this._latestResult = {
-      hand: raw.hand && this._hand.process(raw.hand, startTimeMs, this._monitor),
-      pose: raw.pose && this._pose.process(raw.pose, startTimeMs, this._monitor),
+      hand: raw.hand && this._hand.process(raw.hand, frameInfo, this._monitor),
+      pose: raw.pose && this._pose.process(raw.pose, frameInfo, this._monitor),
     };
     return this._latestResult;
   };
@@ -267,6 +283,9 @@ export class VisionEngine {
   }
 }
 
+/** Per-frame information shared by every task's result. */
+type FrameInfo = Pick<TrackerResult, "startTimeMs" | "imageWidth" | "imageHeight">;
+
 /** Smoothing and gesture detection for one task. */
 class ResultPipeline<Raw extends { landmarks: NormalizedLandmark[][] }> {
   private readonly _task: TaskName;
@@ -279,11 +298,22 @@ class ResultPipeline<Raw extends { landmarks: NormalizedLandmark[][] }> {
     this._gestures = detectors ? new GestureProcessor(detectors) : null;
   }
 
-  process(raw: Raw, startTimeMs: number, monitor: PerformanceMonitor | null): Raw & TrackerResult {
+  process(
+    taskResult: Raw,
+    frameInfo: FrameInfo,
+    monitor: PerformanceMonitor | null,
+  ): Raw & TrackerResult {
     const landmarks = measure(monitor, `${this._task}.filter`, () =>
-      this._smoother.apply(raw.landmarks),
+      this._smoother.apply(taskResult.landmarks),
     );
-    const result: Raw & TrackerResult = { ...raw, landmarks, startTimeMs };
+    const { startTimeMs, imageWidth, imageHeight } = frameInfo;
+    const result: Raw & TrackerResult = {
+      ...taskResult,
+      landmarks,
+      startTimeMs,
+      imageWidth,
+      imageHeight,
+    };
     measure(monitor, `${this._task}.postProcessing`, () => {
       if (this._gestures) {
         result.gestures = this._gestures.process(result);

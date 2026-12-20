@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+### Breaking
+
+- `GestureOptions.holdFrames` is removed. Use `activateAfterMs`: `holdFrames: 2` at 30 fps is about `activateAfterMs: 30`.
+- Custom detectors pass their defaults to the `GestureDetector` constructor as a `GestureDefaults`, where the waits are optional (default `0`), in place of `Required<Omit<GestureOptions, "name">>`.
+- `GestureDetector` throws a `RangeError` if `activateAt` or `deactivateAt` is outside 0 to 1, or if a wait is negative or not finite.
+
+### Added
+
+- `activateAfterMs` and `deactivateAfterMs` on `GestureOptions`: how long confidence must stay past its threshold before the gesture activates or deactivates, in milliseconds of frame time. `deactivateAfterMs` also bridges brief tracking dropouts.
+- `GestureDefaults` type export.
+- `imageWidth` and `imageHeight` on `TrackerResult`: the size in pixels of the frame the landmarks come from.
+
+### Changed
+
+- While a gesture is active, `position` keeps the last position on frames where none is detected.
+
+### Fixed
+
+- `PinchDetector` is more reliable and no longer depends on distance from the camera. Custom `activateAt`/`deactivateAt` values for it may need retuning.
+
 ## 0.3.2 - 2026-12-14
 
 Hotfix for worker inference mode on iOS.

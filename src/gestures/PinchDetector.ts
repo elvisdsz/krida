@@ -1,49 +1,61 @@
 import type { HandTrackerResult } from "../engine/results";
-import { GestureDetector, type GestureOptions, type GestureReading } from "./GestureDetector";
-import { distance3D, centroid3D } from "../math/vector3D";
+import {
+  GestureDetector,
+  type GestureDefaults,
+  type GestureOptions,
+  type GestureReading,
+} from "./GestureDetector";
+import { centroid3D } from "../math/vector3D";
 import { clamp } from "../math/utils";
 
+/**
+ * Detects a thumb–index pinch on the first detected hand. The pinch ratio is the tip-to-tip
+ * distance divided by the palm size, so it doesn't depend on hand size or distance from the camera.
+ */
 export class PinchDetector extends GestureDetector<HandTrackerResult> {
-  private static readonly PINCH_MIN_DIST = 0.03; // 3 cm
-  private static readonly PINCH_MAX_DIST = 0.1; // 10 cm
+  /** Pinch ratio at or below which confidence is 1. */
+  private static readonly RATIO_CLOSED = 0.16;
+  /** Pinch ratio at or above which confidence is 0. */
+  private static readonly RATIO_OPEN = 0.62;
 
+  // Activates below a pinch ratio of about 0.32 and releases above about 0.39. At 30 fps that's
+  // on the 2nd pinched frame and the 3rd open frame.
   private static readonly DEFAULTS = {
-    activateAt: 0.8,
-    deactivateAt: 0.65,
-    holdFrames: 2,
-  } as const satisfies Required<Omit<GestureOptions, "name">>;
+    activateAt: 0.65,
+    deactivateAt: 0.5,
+    activateAfterMs: 30,
+    deactivateAfterMs: 60,
+  } as const satisfies GestureDefaults;
 
   constructor(options: GestureOptions = {}) {
     super("pinch", PinchDetector.DEFAULTS, options);
   }
 
   protected detect(trackerResult: HandTrackerResult): GestureReading {
-    if (trackerResult.worldLandmarks.length === 0 || trackerResult.landmarks.length === 0) {
+    if (trackerResult.landmarks.length === 0) {
       return { confidence: 0, position: null };
     }
 
-    // World space landmarks for pinch distance calculation
-    const wLandmarks = trackerResult.worldLandmarks[0]; // Only consider the first detected hand
-    const thumbTipWL = wLandmarks[4];
-    const indexTipWL = wLandmarks[8];
+    const hand = trackerResult.landmarks[0]; // First detected hand
+    // Scale to pixels: normalized x and y are fractions of different lengths.
+    const sx = trackerResult.imageWidth || 1;
+    const sy = trackerResult.imageHeight || 1;
+    const dist = (a: number, b: number): number =>
+      Math.hypot((hand[a].x - hand[b].x) * sx, (hand[a].y - hand[b].y) * sy);
 
-    const pinchDist = distance3D(thumbTipWL, indexTipWL);
+    // Mean side of the palm triangle: wrist (0), index base (5), pinky base (17).
+    const palmSize = (dist(0, 5) + dist(5, 17) + dist(0, 17)) / 3;
+    const ratio = palmSize > 0 ? dist(4, 8) / palmSize : Infinity;
+
     const confidence = clamp(
-      (PinchDetector.PINCH_MAX_DIST - pinchDist) /
-        (PinchDetector.PINCH_MAX_DIST - PinchDetector.PINCH_MIN_DIST),
+      (PinchDetector.RATIO_OPEN - ratio) / (PinchDetector.RATIO_OPEN - PinchDetector.RATIO_CLOSED),
       0,
       1,
     );
 
-    // Image space landmarks for position estimation
-    const iLandmarks = trackerResult.landmarks[0]; // Only consider the first detected hand
-    const thumbTipIL = iLandmarks[4];
-    const indexTipIL = iLandmarks[8];
-    const mid = centroid3D([thumbTipIL, indexTipIL]);
-
     return {
       confidence,
-      position: mid,
+      position: centroid3D([hand[4], hand[8]]),
     };
   }
 }
