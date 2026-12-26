@@ -6,7 +6,10 @@ import type { PerformanceMonitor } from "../perf/PerformanceMonitor";
 import { SceneManager } from "../scene/SceneManager";
 
 export interface SessionOptions {
-  /** Automatically cleanup when the page is hidden or unloaded. Default: true. */
+  /**
+   * Call `destroy()` when the user leaves the page (on `pagehide` or `beforeunload`).
+   * Default: `true`.
+   */
   autoCleanupOnPageLifecycle?: boolean;
 }
 

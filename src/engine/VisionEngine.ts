@@ -199,13 +199,13 @@ export class VisionEngine {
    * Before the first result arrives, returns an empty result (no landmarks, `startTimeMs: -1`).
    *
    * @param video The video element containing the current frame to process.
-   * @param startTimeMs Timestamp in milliseconds for the current frame.
-   * `performance.now()` is preferred but `video.currentTime` is also a valid source.
-   * If a non-monotonic value is provided (for example from playback timeline time),
-   * VisionEngine will internally coerce it to remain strictly increasing.
+   * @param startTimeMs Frame time in milliseconds, such as `performance.now()`, not seconds like
+   * `video.currentTime`. Values that don't increase are coerced to keep it strictly increasing.
    *
-   * @returns Tracking result. `hand` and/or `pose` will be `undefined` if the respective model was not enabled.
-   * @throws If called after {@link destroy} or after the worker failed. The instance must not be reused.
+   * @returns Tracking result. `hand` and/or `pose` will be `undefined` if the respective model was
+   * not enabled.
+   * @throws If called after {@link destroy} or after the worker failed. The instance must not be
+   * reused.
    */
   getFrameResult = (video: HTMLVideoElement, startTimeMs: number): FrameResult => {
     this.assertUsable("getFrameResult");
