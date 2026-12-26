@@ -145,7 +145,7 @@ export class WorkerRunner implements InferenceRunner {
     if (frame.displayWidth === width && frame.displayHeight === height) return frame;
 
     // iOS WebKit reports rotated camera frames in the sensor's orientation without a rotation, so
-    // MediaPipe would scale landmarks by the wrong size. Redraw at the size the page sees.
+    // landmarks would be scaled by the wrong size. Redraw at the size the page sees.
     const { timestamp } = frame;
     frame.close();
     const ctx = (this._captureCtx ??= createCaptureContext(width, height));

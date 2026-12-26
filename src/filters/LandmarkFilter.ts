@@ -3,13 +3,12 @@ import type { NormalizedLandmark } from "@mediapipe/tasks-vision";
 /**
  * Interface for landmark filters.
  *
- * A LandmarkFilter is a stateful object that processes one subject's worth of
- * landmarks per frame. Each call to {@link filter} blends the incoming raw
- * landmarks with internal state and returns the filtered result.
+ * A LandmarkFilter is a stateful object that processes one subject's landmarks per frame. Each
+ * call to {@link filter} blends the incoming raw landmarks with internal state and returns the
+ * filtered result.
  *
- * Implementations must be instantiated once **per tracked subject** — the caller
- * (e.g. VisionEngine) is responsible for managing the array of filters and resetting
- * them when a subject disappears.
+ * Use one instance **per tracked subject**. The caller manages the filters and resets them when a
+ * subject disappears.
  */
 export interface LandmarkFilter {
   /**

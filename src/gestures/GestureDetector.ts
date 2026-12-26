@@ -1,16 +1,16 @@
 import type { TrackerResult } from "../engine/results";
 
 export interface GestureState {
-  /** Confidence score between 0 and 1 indicating the likelihood that the gesture is currently being performed. */
+  /** Confidence from 0 to 1 that the gesture is being performed. */
   readonly confidence: number;
 
-  /** Whether the gesture is currently considered active based on the confidence and any internal state. */
+  /** Whether the gesture is active, after the thresholds and waits in {@link GestureOptions}. */
   readonly isActive: boolean;
 
-  /** Whether the gesture was just activated in the current frame (i.e. transitioned from inactive to active). */
+  /** `true` only on the frame the gesture activates. */
   readonly justActivated: boolean;
 
-  /** Whether the gesture was just deactivated in the current frame (i.e. transitioned from active to inactive). */
+  /** `true` only on the frame the gesture deactivates. */
   readonly justDeactivated: boolean;
 
   /** startTimeMs when last activated; -1 if inactive. */
@@ -80,7 +80,7 @@ export abstract class GestureDetector<TResult extends TrackerResult> {
     });
   }
 
-  /** Compute the raw confidence and spatial anchor for this gesture. Implemented by each concrete detector. */
+  /** Compute this frame's raw confidence and position. Implemented by each detector. */
   protected abstract detect(trackerResult: TResult): GestureReading;
 
   update(trackerResult: TResult): GestureState {
