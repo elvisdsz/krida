@@ -258,7 +258,7 @@ await session.start({
     <p>
       <strong><code>Session</code></strong> — top-level orchestrator. Acquires the webcam,
       initializes <code>VisionEngine</code> and <code>FrameProcessor</code>, forwards each frame's
-      results to every managed scene, and manages cleanup on page hide/unload.
+      results to every managed scene, and cleans up when the user leaves the page.
     </p>
     <p>
       <strong><code>VisionEngine</code></strong> — runs tracking inference each frame, on the main
@@ -303,7 +303,8 @@ session.updateAsync(timestampMs?: number): Promise&lt;FrameResult | null&gt;
 session.isActive: boolean</code></pre>
     <p>
       <code>SessionOptions.autoCleanupOnPageLifecycle</code> (default: <code>true</code>)
-      automatically calls <code>destroy()</code> when the page is hidden or unloaded.
+      automatically calls <code>destroy()</code> when the user leaves the page (on
+      <code>pagehide</code> or <code>beforeunload</code>).
     </p>
     <p><code>SessionStartOptions</code>:</p>
     <ul>

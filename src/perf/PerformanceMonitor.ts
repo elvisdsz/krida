@@ -12,19 +12,17 @@ export interface MetricStats {
 /**
  * Model initialization timings, split into fetch and load phases.
  *
- * Obtained by fetching the `.task` file explicitly and handing the resulting
- * buffer to MediaPipe via `modelAssetBuffer`. This prevents MediaPipe from
- * overlapping fetch with parse/GPU-upload internally, so the sum of
- * `downloadMs + loadMs` is typically a few ms slower than handing MediaPipe
- * the URL directly - a small wall-time cost for an observable split.
+ * The model file is fetched first and its buffer handed to the landmarker, so fetching can't
+ * overlap with loading. `downloadMs + loadMs` is typically a few ms slower than loading from the
+ * URL directly: a small cost for seeing the two phases apart.
  *
- * `downloadMs` on a warm HTTP cache is usually single-digit ms; cold
- * downloads dominate when the model is served remotely.
+ * `downloadMs` on a warm HTTP cache is usually single-digit ms; cold downloads dominate when the
+ * model is served remotely.
  */
 export interface ModelInitMetric {
   /** Time spent fetching the model bytes over the network (or from cache). */
   downloadMs: number;
-  /** Time spent parsing the model and uploading weights to the GPU. */
+  /** Time spent creating the landmarker from the model, including loading the WASM runtime. */
   loadMs: number;
 }
 
@@ -47,9 +45,8 @@ export interface PerformanceSnapshot {
   requestedDelegate: "CPU" | "GPU" | "unknown";
   cameraAcquire: CameraAcquireMetric | null;
   /**
-   * Time for FilesetResolver.forVisionTasks to resolve: WASM fetch + compile + instantiate,
-   * combined. Streaming instantiation overlaps fetch and compile so the number cannot be
-   * linearly decomposed. Affected by both the HTTP cache and the browser's WASM module cache.
+   * Time to pick the WASM files to load, which on the main thread includes a check for WebAssembly
+   * SIMD support. The WASM runtime itself loads as part of each model's `loadMs`.
    */
   wasmFilesetInitMs: number | null;
   /** Hand landmarker initialization. See {@link ModelInitMetric}. */
@@ -57,9 +54,8 @@ export interface PerformanceSnapshot {
   /** Pose landmarker initialization. See {@link ModelInitMetric}. */
   poseModelInit: ModelInitMetric | null;
   /**
-   * Umbrella total of VisionEngine.create() wall time, roughly equal to
-   * `wasmFilesetInitMs` + the sum of enabled model inits. Published for convenience so
-   * consumers don't have to sum components.
+   * Total `VisionEngine.create()` time. Models load in parallel, so it's about `wasmFilesetInitMs`
+   * plus the slowest model's init, and in worker mode the worker's startup too.
    */
   engineInitMs: number | null;
   /** Rate of frames accepted for processing. See `frameTime`. */
@@ -87,7 +83,10 @@ export interface PerformanceSnapshot {
 export interface PerformanceMonitorOptions {
   /** Human-readable label for this run */
   label?: string;
-  /** Max number of frames to retain per metric series. Must be a positive integer. Default: 300 (~10s at 30fps). */
+  /**
+   * Max number of frames to retain per metric series. Must be a positive integer.
+   * Default: `300` (about 10 s at 30 fps).
+   */
   windowSize?: number;
 }
 

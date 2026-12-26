@@ -1,6 +1,7 @@
 {
   "editor.formatOnSave": true,
   "editor.defaultFormatter": "esbenp.prettier-vscode",
+  "editor.rulers": [100],
   "prettier.requireConfig": true,
   "files.eol": "\n"
 }

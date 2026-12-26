@@ -75,7 +75,7 @@ Krida runs in the browser and uses `getUserMedia()`, so camera access requires a
 
 **`Scene`** — the interface you implement. Provide an `onFrame(frameResult)` method called once per processed frame, and optional `onStart` / `onStop` lifecycle hooks. A session can run several scenes at once.
 
-**`Session`** — top-level orchestrator. Acquires the webcam, initializes `VisionEngine` and `FrameProcessor`, forwards each frame's results to every managed scene, and manages cleanup on page hide/unload.
+**`Session`** — top-level orchestrator. Acquires the webcam, initializes `VisionEngine` and `FrameProcessor`, forwards each frame's results to every managed scene, and cleans up when the user leaves the page.
 
 **`VisionEngine`** — runs tracking inference each frame, on the main thread or in a web worker, caches the latest result, smooths landmark output via built-in filtering, and applies any configured gesture detectors.
 
@@ -112,7 +112,7 @@ session.updateAsync(timestampMs?: number): Promise<FrameResult | null>
 session.isActive: boolean
 ```
 
-`SessionOptions.autoCleanupOnPageLifecycle` (default: `true`) automatically calls `destroy()` when the page is hidden or unloaded.
+`SessionOptions.autoCleanupOnPageLifecycle` (default: `true`) automatically calls `destroy()` when the user leaves the page (on `pagehide` or `beforeunload`).
 
 `SessionStartOptions`:
 
