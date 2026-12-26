@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 - 2026-12-26
+
+Time-based gesture waits and a more reliable `PinchDetector`.
 
 ### Breaking
 
