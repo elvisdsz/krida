@@ -1,0 +1,45 @@
+name: Docs
+
+on:
+  # Called by release.yml once a version has been published to npm.
+  workflow_call:
+
+  # Manual deploy, for fixing the live docs without a release.
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Tag, branch or commit to publish docs from (e.g. v0.4.0)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy docs
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - name: Upload docs folder
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: docs
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
