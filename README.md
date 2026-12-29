@@ -233,7 +233,7 @@ onFrame(result) {
 
 `result.hand.gestures` is a `GestureMap`: `get(name)`, `active()`, `justActivated()`, `justDeactivated()`, and iterable as `[name, state]` pairs.
 
-Each `GestureState` carries `confidence`, `isActive`, `justActivated`, `justDeactivated`, `activeSince`, and `position`.
+Each `GestureState` carries `confidence`, `isActive`, `justActivated`, `justDeactivated`, `activeSince`, and `position`. Each time the gesture activates or deactivates, `justActivated` or `justDeactivated` is true on exactly one result. Frames the engine skips don't lose them, but code that reads results on its own schedule can miss or repeat one. Such code should compare `isActive` with its own previous value.
 
 Every detector accepts `GestureOptions` to tune its activation state machine: `name`, `activateAt` and `deactivateAt` (confidence thresholds from 0 to 1; `deactivateAt` must not exceed `activateAt`), `activateAfterMs` (how long confidence must stay at or above `activateAt` before activating), and `deactivateAfterMs` (how long it must stay below `deactivateAt` before deactivating, which also bridges brief tracking dropouts). Both waits are in milliseconds of frame time, so they take about the same time at any frame rate, rounded up to the next frame. Subclass `GestureDetector` to add your own.
 

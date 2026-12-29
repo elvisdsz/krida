@@ -572,7 +572,11 @@ onFrame(result) {
     <p>
       Each <code>GestureState</code> carries <code>confidence</code>, <code>isActive</code>,
       <code>justActivated</code>, <code>justDeactivated</code>, <code>activeSince</code>, and
-      <code>position</code>.
+      <code>position</code>. Each time the gesture activates or deactivates,
+      <code>justActivated</code> or <code>justDeactivated</code> is true on exactly one result.
+      Frames the engine skips don't lose them, but code that reads results on its own schedule can
+      miss or repeat one. Such code should compare <code>isActive</code> with its own previous
+      value.
     </p>
     <p>
       Every detector accepts <code>GestureOptions</code> to tune its activation state machine:

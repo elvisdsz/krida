@@ -7,10 +7,16 @@ export interface GestureState {
   /** Whether the gesture is active, after the thresholds and waits in {@link GestureOptions}. */
   readonly isActive: boolean;
 
-  /** `true` only on the frame the gesture activates. */
+  /**
+   * `true` on exactly one result per activation: the one where the gesture activates. If you might
+   * skip a result or read one twice, compare `isActive` with the value you last saw instead.
+   */
   readonly justActivated: boolean;
 
-  /** `true` only on the frame the gesture deactivates. */
+  /**
+   * `true` on exactly one result per deactivation: the one where the gesture deactivates. If you
+   * might skip a result or read one twice, compare `isActive` with the value you last saw instead.
+   */
   readonly justDeactivated: boolean;
 
   /** startTimeMs when last activated; -1 if inactive. */
