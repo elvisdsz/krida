@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- An invalid `smoothingAlpha` now makes `VisionEngine.create()` reject with a `RangeError` before loading any model, instead of throwing at the first detection. `NaN` is now rejected too, also by `EMAFilter`.
+
 ## 0.4.0 - 2026-12-26
 
 Time-based gesture waits and a more reliable `PinchDetector`.

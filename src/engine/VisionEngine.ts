@@ -125,6 +125,7 @@ export class VisionEngine {
    * can't interrupt loading, so it rejects once loading finishes.
    *
    * @throws If neither `handLandmarkerEnabled` nor `poseLandmarkerEnabled` is `true`.
+   * @throws RangeError If `smoothingAlpha` is not in (0, 1]. Thrown before any model loads.
    * @throws If the worker or any model fails to load. There is no fallback to the main thread.
    * @throws `signal.reason` if `signal` aborts.
    */

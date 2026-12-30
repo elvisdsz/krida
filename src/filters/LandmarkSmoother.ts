@@ -10,9 +10,14 @@ export class LandmarkSmoother {
   private readonly _alpha: number;
   private readonly _filters: LandmarkFilter[] = [];
 
-  /** @param alpha EMA smoothing factor in (0, 1]. `1` disables smoothing. */
+  /**
+   * @param alpha EMA smoothing factor in (0, 1]. `1` disables smoothing.
+   * @throws RangeError If `alpha` is invalid. See {@link EMAFilter}.
+   */
   constructor(alpha: number) {
     this._alpha = alpha;
+    // Fail fast on an invalid alpha.
+    this._filters.push(new EMAFilter(alpha));
   }
 
   apply(rawLandmarks: NormalizedLandmark[][]): NormalizedLandmark[][] {

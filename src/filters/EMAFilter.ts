@@ -19,10 +19,11 @@ export class EMAFilter implements LandmarkFilter {
 
   /**
    * @param alpha Smoothing factor in (0, 1]. Required — there is no default.
-   * @throws RangeError If `alpha` is omitted or falls outside (0, 1].
+   * @throws RangeError If `alpha` is omitted, `NaN`, or falls outside (0, 1].
    */
   constructor(alpha: number) {
-    if (alpha === undefined || alpha <= 0 || alpha > 1) {
+    // Negated range check, so NaN is rejected too.
+    if (!(alpha > 0 && alpha <= 1)) {
       throw new RangeError(`EMAFilter alpha must be in (0, 1]. Received: ${alpha}`);
     }
     this._alpha = alpha;

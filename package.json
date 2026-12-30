@@ -46,16 +46,18 @@
   "scripts": {
     "build": "tsup && node scripts/check-worker.mjs",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "prepublishOnly": "npm run typecheck && npm run build"
+    "prepublishOnly": "npm run typecheck && npm test && npm run build"
   },
   "devDependencies": {
     "@types/node": "^24.19.4",
     "es-module-lexer": "^3.0.5",
     "prettier": "3.9.6",
     "tsup": "^8.5.1",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
   },
   "peerDependencies": {
     "@mediapipe/tasks-vision": "0.10.35"
