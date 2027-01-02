@@ -28,10 +28,15 @@ Run the same checks CI runs:
 ```sh
 npm run format
 npm run typecheck
+npm test
 npm run build
 ```
 
-CI runs `format:check`, `typecheck`, and `build` on both Ubuntu and Windows, for every push to `main` and every pull request. All three must pass.
+CI runs `format:check`, `typecheck`, `test`, and `build` on both Ubuntu and Windows, for every push to `main` and every pull request. All four must pass.
+
+## Tests
+
+Unit tests use [Vitest](https://vitest.dev) and live next to the code they test, as `*.test.ts`. They cover logic that runs without a browser or webcam, such as the landmark filters. Run them with `npm test` (this is what CI runs).
 
 ## Formatting
 

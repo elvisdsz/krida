@@ -1,4 +1,5 @@
 import type { NormalizedLandmark } from "@mediapipe/tasks-vision";
+import type { FrameInfo, TrackerResult } from "../engine/results";
 
 /**
  * Interface for landmark filters.
@@ -14,8 +15,10 @@ export interface LandmarkFilter {
   /**
    * Process one frame of raw landmarks and return the filtered output.
    * The returned array must have the same length as `raw`.
+   *
+   * @param frame The frame the landmarks come from. A {@link TrackerResult} can be passed as is.
    */
-  filter(raw: NormalizedLandmark[]): NormalizedLandmark[];
+  filter(raw: NormalizedLandmark[], frame: FrameInfo): NormalizedLandmark[];
 
   /** Reset internal state (e.g. when the tracked subject disappears). */
   reset(): void;

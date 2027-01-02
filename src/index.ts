@@ -1,10 +1,11 @@
 export { VisionEngine, VisionEngineDefaults } from "./engine/VisionEngine";
-export type { VisionEngineOptions } from "./engine/VisionEngine";
+export type { VisionEngineOptions, SmoothingConfig } from "./engine/VisionEngine";
 export type {
   TrackerResult,
   HandTrackerResult,
   PoseTrackerResult,
   FrameResult,
+  FrameInfo,
 } from "./engine/results";
 
 export { FrameProcessor } from "./frame/FrameProcessor";
@@ -15,7 +16,8 @@ export type { SessionOptions, SessionFrameMode, SessionStartOptions } from "./ru
 
 export type { Scene } from "./scene/Scene";
 
-export { EMAFilter } from "./filters/EMAFilter";
+export { OneEuroFilter, OneEuroFilterDefaults } from "./filters/OneEuroFilter";
+export type { OneEuroFilterOptions } from "./filters/OneEuroFilter";
 export type { LandmarkFilter } from "./filters/LandmarkFilter";
 
 export { PerformanceMonitor } from "./perf/PerformanceMonitor";
