@@ -1,7 +1,10 @@
 import type { NormalizedLandmark } from "@mediapipe/tasks-vision";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LandmarkFilter } from "../filters/LandmarkFilter";
 import { OneEuroFilter, type OneEuroFilterOptions } from "../filters/OneEuroFilter";
+import { PinchDetector } from "../gestures/PinchDetector";
+import type { CoreResult } from "./InferenceCore";
+import { MainThreadRunner } from "./MainThreadRunner";
 import {
   VisionEngine,
   VisionEngineDefaults,
@@ -101,5 +104,107 @@ describe("filterFactory", () => {
 
     expect(filterFactory(factory, "hand")).toBe(factory);
     expect(filterFactory({ pose: factory }, "pose")).toBe(factory);
+  });
+});
+
+describe("mirror", () => {
+  const point = (x: number) => ({ x, y: 0.3, z: 0.1, visibility: 1 });
+  const handedness = [[{ score: 1, index: 0, categoryName: "Left", displayName: "Left" }]];
+  // All points coincide, apart from the ones the pinch position is the center of.
+  const handLandmarks = Array.from({ length: 21 }, (_, i) =>
+    point(i === 4 ? 0.1 : i === 8 ? 0.3 : 0.25),
+  );
+  const rawResult = (): CoreResult => ({
+    startTimeMs: 1,
+    imageWidth: 640,
+    imageHeight: 480,
+    hand: {
+      landmarks: [handLandmarks],
+      worldLandmarks: [[point(0.05), point(-0.02)]],
+      handedness,
+      handednesses: handedness,
+    },
+    pose: {
+      landmarks: [[point(0.25)]],
+      worldLandmarks: [[point(0.4)]],
+      close() {},
+    },
+  });
+
+  beforeEach(() => {
+    vi.stubGlobal("document", { baseURI: "http://localhost/" });
+    // Skip model loading and return a fixed inference result.
+    vi.spyOn(MainThreadRunner, "create").mockImplementation(
+      async (_options, _monitor, onSubmitResult) =>
+        ({
+          runner: {
+            error: null,
+            submit() {
+              onSubmitResult(rawResult());
+              return true;
+            },
+            destroy() {},
+          },
+          initMetrics: {},
+        }) as never,
+    );
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  async function process(options: VisionEngineOptions) {
+    const engine = await VisionEngine.create({
+      handLandmarkerEnabled: true,
+      poseLandmarkerEnabled: true,
+      smoothing: false,
+      ...options,
+    });
+    const { hand, pose } = engine.getFrameResult({ currentTime: 1 } as HTMLVideoElement, 1);
+    return { hand: hand!, pose: pose! };
+  }
+
+  it("leaves coordinates unchanged by default", async () => {
+    const { hand, pose } = await process({});
+    const raw = rawResult();
+
+    expect(hand.landmarks).toEqual(raw.hand!.landmarks);
+    expect(hand.worldLandmarks).toEqual(raw.hand!.worldLandmarks);
+    expect(pose.landmarks).toEqual(raw.pose!.landmarks);
+    expect(pose.worldLandmarks).toEqual(raw.pose!.worldLandmarks);
+  });
+
+  it("mirrors only x, in landmarks and world landmarks of both tasks", async () => {
+    const { hand, pose } = await process({ mirror: true });
+
+    expect(hand.landmarks).toEqual([handLandmarks.map((p) => ({ ...p, x: 1 - p.x }))]);
+    expect(hand.worldLandmarks).toEqual([[point(-0.05), point(0.02)]]);
+    expect(pose.landmarks).toEqual([[point(0.75)]]);
+    expect(pose.worldLandmarks).toEqual([[point(-0.4)]]);
+  });
+
+  it("keeps handedness labels", async () => {
+    const { hand } = await process({ mirror: true });
+
+    expect(hand.handedness).toEqual(handedness);
+  });
+
+  it("gives smoothing filters mirrored landmarks", async () => {
+    const filter = vi.fn((landmarks: NormalizedLandmark[]) => landmarks);
+    await process({ mirror: true, smoothing: { pose: () => ({ filter, reset() {} }) } });
+
+    expect(filter.mock.calls[0][0]).toEqual([point(0.75)]);
+  });
+
+  it("mirrors gesture positions", async () => {
+    const position = async (mirror: boolean) => {
+      const { hand } = await process({ mirror, handGestureDetectors: [new PinchDetector()] });
+      return hand.gestures!.get("pinch")!.position!;
+    };
+
+    expect((await position(false)).x).toBeCloseTo(0.2);
+    expect((await position(true)).x).toBeCloseTo(0.8);
   });
 });

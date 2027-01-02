@@ -1,8 +1,4 @@
-import type {
-  HandLandmarkerResult,
-  NormalizedLandmark,
-  PoseLandmarkerResult,
-} from "@mediapipe/tasks-vision";
+import type { HandLandmarkerResult, PoseLandmarkerResult } from "@mediapipe/tasks-vision";
 import type { LandmarkFilter } from "../filters/LandmarkFilter";
 import { LandmarkSmoother } from "../filters/LandmarkSmoother";
 import {
@@ -49,6 +45,8 @@ export const VisionEngineDefaults = {
   },
   /** Maximum number of hands to detect. */
   numHands: 2,
+  /** Whether to mirror output coordinates horizontally. */
+  mirror: false,
 } as const satisfies Partial<VisionEngineOptions>;
 
 /**
@@ -101,6 +99,8 @@ export interface VisionEngineOptions {
   smoothing?: SmoothingConfig | PerTaskSmoothing;
   /** Maximum number of hands to detect (1 or 2). Default: {@link VisionEngineDefaults.numHands} */
   numHands?: number;
+  /** Mirror landmark x coordinates, to match a mirrored video. Default: {@link VisionEngineDefaults.mirror} */
+  mirror?: boolean;
   /** Optional array of gesture detectors to run on hand tracking results. */
   handGestureDetectors?: GestureDetector<HandTrackerResult>[];
   /** Optional array of gesture detectors to run on pose tracking results. */
@@ -122,13 +122,16 @@ export class VisionEngine {
 
   private constructor(options: VisionEngineOptions, monitor: PerformanceMonitor | null) {
     this._monitor = monitor;
+    const mirror = options.mirror ?? VisionEngineDefaults.mirror;
     this._hand = new ResultPipeline(
       "hand",
+      mirror,
       filterFactory(options.smoothing, "hand"),
       options.handGestureDetectors,
     );
     this._pose = new ResultPipeline(
       "pose",
+      mirror,
       filterFactory(options.smoothing, "pose"),
       options.poseGestureDetectors,
     );
@@ -328,27 +331,37 @@ export class VisionEngine {
   }
 }
 
-/** Smoothing and gesture detection for one task. */
-class ResultPipeline<Raw extends { landmarks: NormalizedLandmark[][] }> {
+/** The landmarks in one task's raw output, common to hand and pose. */
+type LandmarkerResult = Pick<
+  HandLandmarkerResult | PoseLandmarkerResult,
+  "landmarks" | "worldLandmarks"
+>;
+
+/** Mirroring, smoothing and gesture detection for one task. */
+class ResultPipeline<Raw extends LandmarkerResult> {
   private readonly _task: TaskName;
+  private readonly _mirror: boolean;
   private readonly _smoother: LandmarkSmoother;
   private readonly _gestures: GestureProcessor<Raw & TrackerResult> | null;
 
   constructor(
     task: TaskName,
+    mirror: boolean,
     createFilter: (() => LandmarkFilter) | null,
     detectors?: GestureDetector<Raw & TrackerResult>[],
   ) {
     this._task = task;
+    this._mirror = mirror;
     this._smoother = new LandmarkSmoother(createFilter);
     this._gestures = detectors ? new GestureProcessor(detectors) : null;
   }
 
   process(
-    taskResult: Raw,
+    rawResult: Raw,
     frameInfo: FrameInfo,
     monitor: PerformanceMonitor | null,
   ): Raw & TrackerResult {
+    const taskResult = this._mirror ? mirrorResult(rawResult) : rawResult;
     const landmarks = measure(monitor, `${this._task}.filter`, () =>
       this._smoother.apply(taskResult.landmarks, frameInfo),
     );
@@ -367,6 +380,17 @@ class ResultPipeline<Raw extends { landmarks: NormalizedLandmark[][] }> {
     });
     return result;
   }
+}
+
+/** A copy of `result` with its landmarks mirrored horizontally. */
+function mirrorResult<Raw extends LandmarkerResult>(result: Raw): Raw {
+  return {
+    ...result,
+    // Normalized to the frame width, so mirror around the middle of the frame.
+    landmarks: result.landmarks.map((subject) => subject.map((p) => ({ ...p, x: 1 - p.x }))),
+    // In meters, with the origin at the subject's center.
+    worldLandmarks: result.worldLandmarks.map((subject) => subject.map((p) => ({ ...p, x: -p.x }))),
+  };
 }
 
 /**
