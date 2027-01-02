@@ -36,5 +36,21 @@ delegate next to the mode.
 
 Combine the parameters to compare runs, e.g. `?run=worker-cpu&inferenceThread=worker&delegate=CPU`.
 
+## Smoothing tuning
+
+[http://localhost:3000/sandbox/smoothing](http://localhost:3000/sandbox/smoothing)
+runs tracking with `smoothing: false` and applies the filter in the page, so changes take effect
+immediately. It draws the raw landmarks in grey and the smoothed ones in blue, and plots the
+tracked landmark's x position over the last 3 seconds: the gap between the lines while moving is
+lag, and the wobble of the raw line while still is jitter. Adjust the 1€ filter's settings in the
+panel, or turn smoothing off to compare; **Copy config** puts the matching `smoothing` option on
+the clipboard.
+
+To tune a 1€ filter, set `beta` to 0 and lower `minCutoff` until the landmarks are steady when you
+hold still, then raise `beta` until fast movements no longer lag.
+
+Append `?task=pose` to tune pose smoothing (tracking the right wrist) instead of hand smoothing
+(tracking the index fingertip). `?inferenceThread=worker` and `?delegate=CPU` work as above.
+
 > The sandbox loads the MediaPipe WASM runtime and hand-landmarker model from CDN
 > on first load, so an internet connection is required.

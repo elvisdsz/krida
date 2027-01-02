@@ -3,7 +3,13 @@ import type {
   NormalizedLandmark,
   PoseLandmarkerResult,
 } from "@mediapipe/tasks-vision";
+import type { LandmarkFilter } from "../filters/LandmarkFilter";
 import { LandmarkSmoother } from "../filters/LandmarkSmoother";
+import {
+  OneEuroFilter,
+  OneEuroFilterDefaults,
+  type OneEuroFilterOptions,
+} from "../filters/OneEuroFilter";
 import { measure } from "../perf/metrics";
 import type { PerformanceMonitor } from "../perf/PerformanceMonitor";
 import { GestureDetector } from "../gestures/GestureDetector";
@@ -11,7 +17,13 @@ import { GestureProcessor } from "../gestures/GestureProcessor";
 import type { CoreResult, InferenceCoreOptions, TaskName } from "./InferenceCore";
 import type { InferenceRunner } from "./InferenceRunner";
 import { MainThreadRunner } from "./MainThreadRunner";
-import type { FrameResult, HandTrackerResult, PoseTrackerResult, TrackerResult } from "./results";
+import type {
+  FrameInfo,
+  FrameResult,
+  HandTrackerResult,
+  PoseTrackerResult,
+  TrackerResult,
+} from "./results";
 import { WorkerRunner } from "./WorkerRunner";
 
 /** Default values for {@link VisionEngineOptions}. */
@@ -26,11 +38,32 @@ export const VisionEngineDefaults = {
   delegate: "CPU",
   /** Thread that loads the models and runs inference. */
   inferenceThread: "main",
-  /** EMA smoothing factor for landmarks. (0, 1]. Lower = smoother. */
-  smoothingAlpha: 0.35,
+  /** Landmark smoothing per task. The hand values are {@link OneEuroFilterDefaults}. */
+  smoothing: {
+    hand: {
+      minCutoff: OneEuroFilterDefaults.minCutoff,
+      beta: OneEuroFilterDefaults.beta,
+      dCutoff: OneEuroFilterDefaults.dCutoff,
+    },
+    pose: { minCutoff: 0.5, beta: 60, dCutoff: 1 },
+  },
   /** Maximum number of hands to detect. */
   numHands: 2,
 } as const satisfies Partial<VisionEngineOptions>;
+
+/**
+ * Landmark smoothing for one task:
+ * - {@link OneEuroFilter} options, e.g. `{ beta: 20 }`. Options left out use the task's default.
+ * - A function that returns a new {@link LandmarkFilter}. Each tracked subject gets its own.
+ * - `false`: no smoothing.
+ */
+export type SmoothingConfig =
+  Omit<OneEuroFilterOptions, "coordinates"> | (() => LandmarkFilter) | false;
+
+/** Smoothing per task. Filter options are `never` here, so they can't be mixed in. */
+type PerTaskSmoothing = { hand?: SmoothingConfig; pose?: SmoothingConfig } & {
+  [K in keyof Omit<OneEuroFilterOptions, "coordinates">]?: never;
+};
 
 export interface VisionEngineOptions {
   /**
@@ -61,8 +94,11 @@ export interface VisionEngineOptions {
    * CommonJS build.
    */
   workerUrl?: string | URL;
-  /** EMA smoothing factor for landmarks. (0, 1]. Lower = smoother. Default: {@link VisionEngineDefaults.smoothingAlpha} */
-  smoothingAlpha?: number;
+  /**
+   * Landmark smoothing, for both tasks or per task as `{ hand, pose }`. A task left out of
+   * `{ hand, pose }` keeps its default. Default: {@link VisionEngineDefaults.smoothing}
+   */
+  smoothing?: SmoothingConfig | PerTaskSmoothing;
   /** Maximum number of hands to detect (1 or 2). Default: {@link VisionEngineDefaults.numHands} */
   numHands?: number;
   /** Optional array of gesture detectors to run on hand tracking results. */
@@ -85,10 +121,17 @@ export class VisionEngine {
   private readonly _pose: ResultPipeline<PoseLandmarkerResult>;
 
   private constructor(options: VisionEngineOptions, monitor: PerformanceMonitor | null) {
-    const alpha = options.smoothingAlpha ?? VisionEngineDefaults.smoothingAlpha;
     this._monitor = monitor;
-    this._hand = new ResultPipeline("hand", alpha, options.handGestureDetectors);
-    this._pose = new ResultPipeline("pose", alpha, options.poseGestureDetectors);
+    this._hand = new ResultPipeline(
+      "hand",
+      filterFactory(options.smoothing, "hand"),
+      options.handGestureDetectors,
+    );
+    this._pose = new ResultPipeline(
+      "pose",
+      filterFactory(options.smoothing, "pose"),
+      options.poseGestureDetectors,
+    );
     this._emptyResult = {
       hand: options.handLandmarkerEnabled
         ? {
@@ -125,7 +168,8 @@ export class VisionEngine {
    * can't interrupt loading, so it rejects once loading finishes.
    *
    * @throws If neither `handLandmarkerEnabled` nor `poseLandmarkerEnabled` is `true`.
-   * @throws RangeError If `smoothingAlpha` is not in (0, 1]. Thrown before any model loads.
+   * @throws If `smoothing` is invalid: a `RangeError` for a filter option out of range, or a
+   * `TypeError` for a malformed config. Thrown before any model loads.
    * @throws If the worker or any model fails to load. There is no fallback to the main thread.
    * @throws `signal.reason` if `signal` aborts.
    */
@@ -284,18 +328,19 @@ export class VisionEngine {
   }
 }
 
-/** Per-frame information shared by every task's result. */
-type FrameInfo = Pick<TrackerResult, "startTimeMs" | "imageWidth" | "imageHeight">;
-
 /** Smoothing and gesture detection for one task. */
 class ResultPipeline<Raw extends { landmarks: NormalizedLandmark[][] }> {
   private readonly _task: TaskName;
   private readonly _smoother: LandmarkSmoother;
   private readonly _gestures: GestureProcessor<Raw & TrackerResult> | null;
 
-  constructor(task: TaskName, alpha: number, detectors?: GestureDetector<Raw & TrackerResult>[]) {
+  constructor(
+    task: TaskName,
+    createFilter: (() => LandmarkFilter) | null,
+    detectors?: GestureDetector<Raw & TrackerResult>[],
+  ) {
     this._task = task;
-    this._smoother = new LandmarkSmoother(alpha);
+    this._smoother = new LandmarkSmoother(createFilter);
     this._gestures = detectors ? new GestureProcessor(detectors) : null;
   }
 
@@ -305,7 +350,7 @@ class ResultPipeline<Raw extends { landmarks: NormalizedLandmark[][] }> {
     monitor: PerformanceMonitor | null,
   ): Raw & TrackerResult {
     const landmarks = measure(monitor, `${this._task}.filter`, () =>
-      this._smoother.apply(taskResult.landmarks),
+      this._smoother.apply(taskResult.landmarks, frameInfo),
     );
     const { startTimeMs, imageWidth, imageHeight } = frameInfo;
     const result: Raw & TrackerResult = {
@@ -322,6 +367,57 @@ class ResultPipeline<Raw extends { landmarks: NormalizedLandmark[][] }> {
     });
     return result;
   }
+}
+
+/**
+ * The filter factory for one task's {@link VisionEngineOptions.smoothing}, or `null` for none.
+ * @internal Exported for tests.
+ */
+export function filterFactory(
+  smoothing: VisionEngineOptions["smoothing"],
+  task: TaskName,
+): (() => LandmarkFilter) | null {
+  const defaults = VisionEngineDefaults.smoothing[task];
+  const taskConfig = smoothing !== undefined && isPerTask(smoothing) ? smoothing[task] : smoothing;
+  // Only `undefined` means left out, so a `null` is rejected below.
+  const config = taskConfig === undefined ? defaults : taskConfig;
+
+  if (config === false) return null;
+  if (typeof config === "function") return config;
+  // The types rule this out, but not for JavaScript callers.
+  if (typeof config !== "object" || config === null) {
+    throw new TypeError(
+      `VisionEngine smoothing must be filter options, a function or false. Received: ${String(config)}`,
+    );
+  }
+  const options: OneEuroFilterOptions = {
+    minCutoff: config.minCutoff ?? defaults.minCutoff,
+    beta: config.beta ?? defaults.beta,
+    dCutoff: config.dCutoff ?? defaults.dCutoff,
+  };
+  return () => new OneEuroFilter(options);
+}
+
+/**
+ * Whether `smoothing` is set per task, as `{ hand, pose }`, rather than for both tasks.
+ * @throws TypeError If `smoothing` mixes `{ hand, pose }` with filter options.
+ */
+function isPerTask(
+  smoothing: NonNullable<VisionEngineOptions["smoothing"]>,
+): smoothing is PerTaskSmoothing {
+  if (
+    typeof smoothing !== "object" ||
+    smoothing === null ||
+    !("hand" in smoothing || "pose" in smoothing)
+  ) {
+    return false;
+  }
+  if (Object.keys(VisionEngineDefaults.smoothing.hand).some((key) => key in smoothing)) {
+    throw new TypeError(
+      "VisionEngine smoothing can't mix { hand, pose } with filter options. Set them per task.",
+    );
+  }
+  return true;
 }
 
 function resolveCoreOptions(options: VisionEngineOptions): InferenceCoreOptions {

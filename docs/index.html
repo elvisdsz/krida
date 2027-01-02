@@ -404,8 +404,8 @@ session.isActive: boolean</code></pre>
         module)
       </li>
       <li>
-        <code>smoothingAlpha</code> — EMA smoothing factor <code>(0, 1]</code>; lower = smoother
-        (default: <code>0.35</code>)
+        <code>smoothing</code> — landmark smoothing, for both tasks or per task (default: a 1€
+        filter tuned for each task). See <a href="#smoothing">Smoothing</a>
       </li>
       <li>
         <code>numHands</code> — max hands to detect, <code>1</code> or <code>2</code> (default:
@@ -497,6 +497,31 @@ engine.destroy(): void</code></pre>
       <li>
         <strong>Browser support:</strong> worker mode requires module workers and
         <code>VideoFrame</code> support.
+      </li>
+    </ul>
+
+    <h4 id="smoothing">Smoothing</h4>
+    <p>
+      Landmarks are smoothed with a 1€ filter by default, which cuts jitter without adding much lag.
+      Set <code>smoothing</code> for both tasks, or per task as <code>{ hand, pose }</code>:
+    </p>
+    <pre><code>smoothing: { minCutoff: 0.5, beta: 20 } // 1€ options; options left out use the task's default
+smoothing: { hand: false } // raw hand landmarks; pose keeps its default
+smoothing: () =&gt; new MyFilter() // any LandmarkFilter, one per tracked subject</code></pre>
+    <ul>
+      <li>
+        <strong>1€ options:</strong> <code>minCutoff</code> (lower = steadier at rest),
+        <code>beta</code> (higher = less lag when moving) and <code>dCutoff</code> (rarely needs
+        changing).
+      </li>
+      <li>
+        <strong>Custom filters</strong> implement <code>LandmarkFilter</code>:
+        <code>filter(raw, frame)</code> returns one subject's smoothed landmarks, given the
+        <code>FrameInfo</code> they come from, and <code>reset()</code> clears its state.
+      </li>
+      <li>
+        <strong><code>worldLandmarks</code></strong> aren't smoothed. To smooth them yourself, use a
+        <code>new OneEuroFilter({ coordinates: "world" })</code> per subject, with its own tuning.
       </li>
     </ul>
 

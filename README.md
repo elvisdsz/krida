@@ -145,7 +145,7 @@ Key options:
 - `delegate` — inference backend: `"CPU"` or `"GPU"` (default: `"CPU"`; GPU requires WebGL2)
 - `inferenceThread` — where models load and inference runs: `"main"` or `"worker"` (default: `"main"`). See [Worker inference](#worker-inference)
 - `workerUrl` — URL of Krida's `worker.js`, for `inferenceThread: "worker"` (default: `worker.js` next to the Krida module)
-- `smoothingAlpha` — EMA smoothing factor `(0, 1]`; lower = smoother (default: `0.35`)
+- `smoothing` — landmark smoothing, for both tasks or per task (default: a 1€ filter tuned for each task). See [Smoothing](#smoothing)
 - `numHands` — max hands to detect, `1` or `2` (default: `2`); only used by hand landmarker
 - `handGestureDetectors` / `poseGestureDetectors` — gesture detectors to run on each frame's results
 
@@ -176,6 +176,20 @@ With `inferenceThread: "worker"`, the tracking models load in a web worker and i
 - **Paths:** relative `visionTaskFilesetPath` and model paths are resolved against the page before they are sent to the worker.
 - **Errors:** if the worker or a model fails to load, `create()` rejects; there is no automatic fallback to the main thread. If the worker fails later, the engine becomes unusable, like after `destroy()`, and pending async calls reject.
 - **Browser support:** worker mode requires module workers and `VideoFrame` support.
+
+#### Smoothing
+
+Landmarks are smoothed with a 1€ filter by default, which cuts jitter without adding much lag. Set `smoothing` for both tasks, or per task as `{ hand, pose }`:
+
+```ts
+smoothing: { minCutoff: 0.5, beta: 20 } // 1€ options; options left out use the task's default
+smoothing: { hand: false } // raw hand landmarks; pose keeps its default
+smoothing: () => new MyFilter() // any LandmarkFilter, one per tracked subject
+```
+
+- **1€ options:** `minCutoff` (lower = steadier at rest), `beta` (higher = less lag when moving) and `dCutoff` (rarely needs changing).
+- **Custom filters** implement `LandmarkFilter`: `filter(raw, frame)` returns one subject's smoothed landmarks, given the `FrameInfo` they come from, and `reset()` clears its state.
+- **`worldLandmarks`** aren't smoothed. To smooth them yourself, use a `new OneEuroFilter({ coordinates: "world" })` per subject, with its own tuning.
 
 ---
 

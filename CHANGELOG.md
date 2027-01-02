@@ -2,9 +2,23 @@
 
 ## Unreleased
 
+1€ filter landmark smoothing.
+
+### Breaking
+
+- Landmarks are smoothed with a 1€ filter by default, set with the new `smoothing` option, which replaces `smoothingAlpha`. `smoothing: { minCutoff: 2.6, beta: 0 }` is close to the old default at 30 fps.
+- `EMAFilter` is removed. A `OneEuroFilter` with `beta: 0` smooths the same way, but by time instead of by frame.
+- `LandmarkFilter.filter()` takes a second argument: the `FrameInfo` of the frame the landmarks come from.
+
+### Added
+
+- `smoothing` on `VisionEngineOptions`: 1€ options, a `LandmarkFilter` factory or `false`, for both tasks or per task as `{ hand, pose }`. Defaults are in `VisionEngineDefaults.smoothing`.
+- `OneEuroFilter`, with `OneEuroFilterOptions` and `OneEuroFilterDefaults`. It can also smooth `worldLandmarks`, with `coordinates: "world"`.
+- `SmoothingConfig` and `FrameInfo` type exports.
+
 ### Fixed
 
-- An invalid `smoothingAlpha` now makes `VisionEngine.create()` reject with a `RangeError` before loading any model, instead of throwing at the first detection. `NaN` is now rejected too, also by `EMAFilter`.
+- An invalid smoothing config now makes `VisionEngine.create()` reject before loading any model, instead of throwing at the first detection.
 
 ## 0.4.0 - 2026-12-26
 
