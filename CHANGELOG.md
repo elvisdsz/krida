@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 - 2027-01-02
 
 1€ filter landmark smoothing.
 
